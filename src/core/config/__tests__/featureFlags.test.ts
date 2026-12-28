@@ -215,3 +215,22 @@ describe('FeatureFlagClient (Issue 370)', () => {
         await expect(client.isEnabled('cascade_on_route')).resolves.toBe(true);
     });
 });
+
+// D-1 (2026-12-29): fully local. With no endpoint configured (the default since
+// the codeatlas.live flags URL was removed), the client never touches the network
+// and every flag is on, the same as its fail-open behaviour.
+describe('FeatureFlagClient with no endpoint (local-only default)', () => {
+    it('makes no network request and treats every flag as enabled', async () => {
+        const fetchSpy = vi.fn();
+        vi.stubGlobal('fetch', fetchSpy);
+        try {
+            const client = new FeatureFlagClient('', 'device-1');
+            expect(await client.isEnabled('cascade_on_route')).toBe(true);
+            expect(await client.isEnabled('__warmup__')).toBe(true);
+            expect(client.isEnabledSync('anything')).toBe(true);
+            expect(fetchSpy).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+});

@@ -105,6 +105,9 @@ export class FeatureFlagClient {
     }
 
     private async ensureFresh(): Promise<void> {
+        // D-1 (2026-12-29): fully local by default. No endpoint means no
+        // network at all; every flag stays on (the fail-open default).
+        if (!this.endpoint) return;
         const now = Date.now();
         const stale = !this.cache || (now - this.cache.fetchedAt) > CACHE_TTL_MS;
         if (!stale) return;

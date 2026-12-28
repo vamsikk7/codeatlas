@@ -100,14 +100,15 @@ import { parseGraphId } from './core/graph/graphIdBuilder';
 import { isTelemetryOff } from './lib/telemetryOptOut';
 import { shouldAutoOpenBrowser } from './lib/autoOpenBrowser';
 
-// Clerk publishable key — the frontend API host is derived from this automatically
-// URL of the hosted auth-page/index.html (deploy to GitHub Pages, Vercel, etc.)
 // Feature-flag JSON endpoint. ADR-023 / Issue 370 — fail-open: when this URL
 // is unreachable or returns malformed JSON, every flag returns `true` and
 // the product behaves as if no flag is set. The endpoint is provisioned
 // out-of-band (operational task); until it exists, every flag is fail-open
 // by default. Override via `CODEATLAS_FEATURE_FLAGS_URL` at build time.
-const FEATURE_FLAGS_URL = process.env.CODEATLAS_FEATURE_FLAGS_URL || 'https://www.codeatlas.live/flags.json';
+// D-1 (2026-12-29): no remote flags by default. CodeAtlas is fully local, so it
+// fetches nothing on activation and every flag is on. Set CODEATLAS_FEATURE_FLAGS_URL
+// to point a self-hosted build at a flags.json.
+const FEATURE_FLAGS_URL = process.env.CODEATLAS_FEATURE_FLAGS_URL || '';
 
 let syncOrchestrator: SyncOrchestrator;
 let snapshotStore: SnapshotStore;
