@@ -133,6 +133,18 @@ describe('standaloneMessageHandler — ready handshake', () => {
             }
         });
 
+        // F26 (2026-12-29): one tab opening API Testing used to BROADCAST
+        // apiTestingData, and every other open tab switched to API Testing and
+        // rewrote its URL. The payload goes only to the tab that asked.
+        it('sends apiTestingData only to the requesting tab', async () => {
+            const d = mkDeps();
+            await makeHandler(d).handle({ type: 'requestRoute', route: 'api-testing' }, 'tab-1');
+            const broadcastTypes = (d.wsBridge.broadcast as any).mock.calls.map((c: any[]) => c[0]?.type);
+            expect(broadcastTypes).not.toContain('apiTestingData');
+            const sendCalls = (d.wsBridge.sendTo as any).mock.calls.filter((c: any[]) => c[1]?.type === 'apiTestingData');
+            expect(sendCalls.map((c: any[]) => c[0])).toEqual(['tab-1']);
+        });
+
         it('runs a tool command with no signed-in user', async () => {
             const d = mkDeps();
             await makeHandler(d).handle({ type: 'runCommand', command: 'codeatlas.analyzeImpact' }, 'c1');

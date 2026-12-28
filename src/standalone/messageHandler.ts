@@ -50,6 +50,7 @@ import { createStandalonePlatform } from './platform';
 import { runAiReview, clearAiReview as clearAiReviewState, createAiReviewState, type AiReviewState } from './aiReview';
 import { replayWorkingChanges, stopReplay as stopReplayFn, applyReplayControl, setReplaySpeed, createReplayState, type ReplayState } from './replay';
 import { isTelemetryOff } from '../lib/telemetryOptOut';
+import { buildApiTestingPayload } from '../core/apiTesting/buildFromApiRecord';
 import {
     requestGitDiff as gitDiffRequest,
     commitSelected as gitDiffCommitSelected,
@@ -175,10 +176,11 @@ export function createStandaloneMessageHandler(deps: StandaloneHandlerDeps): Sta
                 // surface (not a graphId), so it needs its own dispatch.
                 if ((msg as any).route === 'api-testing') {
                     try {
-                        // eslint-disable-next-line @typescript-eslint/no-require-imports
-                        const { buildApiTestingPayload } = require('../core/apiTesting/buildFromApiRecord');
                         const payload = buildApiTestingPayload(deps.snapshotStore.getWorking());
-                        deps.wsBridge.broadcast({ type: 'apiTestingData', payload });
+                        // F26: reply to the requesting tab only. A broadcast switched
+                        // every other open tab to API Testing and rewrote its URL.
+                        if (deps.wsBridge.sendTo) deps.wsBridge.sendTo(clientId, { type: 'apiTestingData', payload });
+                        else deps.wsBridge.broadcast({ type: 'apiTestingData', payload });
                     } catch (err: any) {
                         deps.log(`[standalone] api-testing build failed: ${err?.message ?? err}`);
                         broadcastToast(deps, 'error', `API Testing build failed: ${(err?.message ?? err).slice(0, 200)}`);

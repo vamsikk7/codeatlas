@@ -3875,8 +3875,10 @@ export async function activate(context: vscode.ExtensionContext) {
                         const w = snapshotStore.getWorking();
                         payload = buildApiTestingPayload(w);
                     }
-                    if (wsBridge?.hasClients()) {
-                        wsBridge.broadcast({ type: 'apiTestingData', payload });
+                    // F26: reply to the requesting browser tab only. A broadcast
+                    // switched every other open tab to API Testing and rewrote its URL.
+                    if (sourcePanelId?.startsWith('ws:')) {
+                        wsBridge?.sendTo(sourcePanelId.slice(3), { type: 'apiTestingData', payload } as any);
                     }
                 } catch (err: any) {
                     outputChannel.appendLine(`[requestRoute api-testing] build failed: ${err?.message ?? err}`);
