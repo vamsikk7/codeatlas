@@ -35,8 +35,21 @@ afterAll(() => {
 
 let portCounter = 49100;
 
-function nextPort(): number {
-    return portCounter++;
+/**
+ * Reserve `count` consecutive ports for one test. F21 (2026-12-28): the
+ * exhaustion test blocks 5 consecutive ports but used to reserve only one, so
+ * the next test's port fell inside a range whose blockers might still be
+ * closing, giving an intermittent EADDRINUSE under full-suite load.
+ */
+function nextPort(count = 1): number {
+    const port = portCounter;
+    portCounter += count;
+    return port;
+}
+
+/** Close a net.Server and wait until its port is actually released. */
+function closeServer(server: net.Server): Promise<void> {
+    return new Promise((resolve) => server.close(() => resolve()));
 }
 
 function createBridge(overrides?: Partial<{
@@ -218,7 +231,7 @@ describe('Port retry', () => {
     });
 
     it('retries up to 5 times then rejects', async () => {
-        const startPort = nextPort();
+        const startPort = nextPort(5);
         // Block 5 consecutive ports using exclusive net.Servers
         const blockers: net.Server[] = [];
         for (let i = 0; i < 5; i++) {
@@ -236,7 +249,7 @@ describe('Port retry', () => {
             await expect(bridge.start()).rejects.toThrow(/Failed to find an available port/);
             activeBridge = null; // start failed, no need to stop
         } finally {
-            for (const b of blockers) b.close();
+            await Promise.all(blockers.map(closeServer));
         }
     });
 
@@ -256,7 +269,7 @@ describe('Port retry', () => {
             expect(logs.some((l) => l.includes(`Port ${blockedPort} in use`))).toBe(true);
             expect(logs.some((l) => l.includes(`trying ${blockedPort + 1}`))).toBe(true);
         } finally {
-            blocker.close();
+            await closeServer(blocker);
         }
     });
 });
