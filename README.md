@@ -43,7 +43,7 @@ Install the extension. CodeAtlas **auto-scans your workspace on launch** and bui
 3. **Click "Open in Browser"** in the welcome panel or run `CodeAtlas: Open in Browser`
 4. Navigate: click any node to drill deeper through all 5 layers
 
-> No account, no sign-in, no server: everything runs on your machine.
+> No account, no sign-in, no server: everything runs on your machine. (From 9.4.0. The published 9.3.0 still asks you to sign in to view diagrams in the browser.)
 
 ### Browser UI
 
@@ -497,7 +497,7 @@ When both run on the same workspace, MCP wins write ownership. The extension wat
 
 ### Telemetry
 
-**Off by default.** CodeAtlas sends nothing unless you opt in with the VS Code
+**Off by default from 9.4.0** (the published 9.3.0 is opt-out: see [PRIVACY.md](PRIVACY.md)). CodeAtlas sends nothing unless you opt in with the VS Code
 setting `codeatlas.telemetry.enabled` (or `CODEATLAS_TELEMETRY=1` for the MCP
 server). If you opt in, it sends anonymous product-usage events and crash
 reports so we can see which features are used and fix failures across editors.

@@ -10,8 +10,12 @@ configure with your own LLM provider, (2) the PR watcher, which talks to GitHub,
 and (3) usage analytics and crash reports, if you opt in. All are off until you
 turn them on.
 
-Last updated: 2026-12-29, for extension 9.4.0. Changes since 9.3.0: telemetry is
-opt-in (it was opt-out), and sign-in and every account identifier are gone.
+Last updated: 2026-12-29. **This describes 9.4.0 and @codeatlas/mcp 5.4.0, which are
+not released yet.** In the currently published 9.3.0 / 5.3.0, telemetry is on by
+default (turn it off with `CODEATLAS_TELEMETRY=0`, `DO_NOT_TRACK=1`, or VS Code's
+`"telemetry.telemetryLevel": "off"`), and the browser view asks you to sign in.
+From 9.4.0, telemetry is opt-in and sign-in, accounts and every account identifier
+are gone.
 
 ## Verify this yourself
 
