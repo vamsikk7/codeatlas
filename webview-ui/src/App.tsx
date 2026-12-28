@@ -1629,6 +1629,12 @@ function App() {
                     setPathFinderResult((message as any).result ?? null);
                     break;
                 case 'apiTestingData':
+                    // F9 (2026-12-29): this IS the initial navigation for a
+                    // #/api-testing deep link. Without clearing `loading`, the
+                    // "Loading diagram..." early return kept winning until the 8 s
+                    // safety net, so API Testing always took about 8 s to appear.
+                    initialNavReceived.current = true;
+                    setLoading(false);
                     setApiTestingPayload((message as any).payload ?? null);
                     setShowApiTesting(true);
                     setShowHome(false);
