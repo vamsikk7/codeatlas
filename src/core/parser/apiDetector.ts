@@ -1201,6 +1201,65 @@ export interface MountPoint {
 }
 
 /**
+ * F6 (2026-12-28): resolve the boilerplate mount idiom
+ *
+ *     const defaultRoutes = [{ path: '/auth', route: authRoute }, …];
+ *     defaultRoutes.forEach((route) => { router.use(route.path, route.route); });
+ *
+ * (also `({ path, route }) => router.use(path, route)`). Returns one mount per
+ * array element whose prefix property is a '/'-string literal and whose router
+ * property is an identifier. Anything less literal is skipped (no guessing).
+ */
+function forEachArrayMounts(
+    callPath: any,
+    objectArrays: Map<string, Array<Map<string, any>>>,
+    importMap: Map<string, string>,
+): MountPoint[] {
+    const call = callPath.node;
+    const arrayName = call.callee?.object?.type === 'Identifier' ? call.callee.object.name : '';
+    const rows = arrayName ? objectArrays.get(arrayName) : undefined;
+    const fn = call.arguments?.[0];
+    if (!rows || !fn || (fn.type !== 'ArrowFunctionExpression' && fn.type !== 'FunctionExpression')) return [];
+    const param = fn.params?.[0];
+    if (!param) return [];
+    // How the callback names each element's properties: `r.path` → 'path', or
+    // destructured `{ path: p }` → local 'p' maps to key 'path'.
+    const keyOf = (arg: any): string | null => {
+        if (param.type === 'Identifier' && arg?.type === 'MemberExpression'
+            && arg.object?.type === 'Identifier' && arg.object.name === param.name
+            && arg.property?.type === 'Identifier' && !arg.computed) return arg.property.name;
+        if (param.type === 'ObjectPattern' && arg?.type === 'Identifier') {
+            for (const prop of param.properties ?? []) {
+                if (prop.type === 'ObjectProperty' && prop.value?.type === 'Identifier' && prop.value.name === arg.name) {
+                    return prop.key?.type === 'Identifier' ? prop.key.name : null;
+                }
+            }
+        }
+        return null;
+    };
+    const out: MountPoint[] = [];
+    callPath.get('arguments.0').traverse({
+        CallExpression(p: any) {
+            const c = p.node.callee;
+            if (c?.type !== 'MemberExpression' || c.property?.name !== 'use') return;
+            const args = p.node.arguments ?? [];
+            if (args.length < 2) return;
+            const prefixKey = keyOf(args[0]);
+            const routerKey = keyOf(args[args.length - 1]);
+            if (!prefixKey || !routerKey) return;
+            for (const row of rows) {
+                const prefixNode = row.get(prefixKey);
+                const routerNode = row.get(routerKey);
+                if (prefixNode?.type !== 'StringLiteral' || !prefixNode.value.startsWith('/')) continue;
+                if (routerNode?.type !== 'Identifier') continue;
+                out.push({ prefix: prefixNode.value, routerVar: routerNode.name, importSource: importMap.get(routerNode.name) ?? '' });
+            }
+        },
+    });
+    return out;
+}
+
+/**
  * Scan a JS/TS file for `something.use('/prefix', routerVar)` calls and map each
  * router variable back to its import source.
  */
@@ -1220,6 +1279,10 @@ export function detectMountPoints(code: string): MountPoint[] {
     // (importSource lookup fails), but its children are. Track local var →
     // list of child importSources so applyMountPrefixes can expand.
     const compositeMap = new Map<string, string[]>(); // localName → child importSources
+    // F6 (2026-12-28): `const routes = [{ path: '/auth', route: authRoute }, …]`
+    // arrays, later mounted with `routes.forEach((r) => router.use(r.path, r.route))`.
+    // localName → one property map (name → AST value node) per object element.
+    const objectArrays = new Map<string, Array<Map<string, any>>>();
 
     traverse(ast, {
         ImportDeclaration(p: any) {
@@ -1232,6 +1295,21 @@ export function detectMountPoints(code: string): MountPoint[] {
         VariableDeclarator(p: any) {
             // const todoRouter = require('./routes/todos')
             const init = p.node.init;
+            if (init?.type === 'ArrayExpression' && p.node.id?.type === 'Identifier') {
+                const rows: Array<Map<string, any>> = [];
+                for (const el of init.elements ?? []) {
+                    if (el?.type !== 'ObjectExpression') continue;
+                    const props = new Map<string, any>();
+                    for (const prop of el.properties ?? []) {
+                        const key = prop.key?.type === 'Identifier' ? prop.key.name
+                            : prop.key?.type === 'StringLiteral' ? prop.key.value : '';
+                        if (key && prop.type === 'ObjectProperty') props.set(key, prop.value);
+                    }
+                    rows.push(props);
+                }
+                if (rows.length > 0) objectArrays.set(p.node.id.name, rows);
+                return;
+            }
             if (!init || init.type !== 'CallExpression') return;
             const callee = init.callee;
             if (callee.type === 'Identifier' && callee.name === 'require') {
@@ -1296,6 +1374,10 @@ export function detectMountPoints(code: string): MountPoint[] {
             const node = p.node;
             const callee = node.callee;
             if (callee.type !== 'MemberExpression') return;
+            if (callee.property?.name === 'forEach') {
+                for (const m of forEachArrayMounts(p, objectArrays, importMap)) mounts.push(m);
+                return;
+            }
             if (callee.property?.name !== 'use') return;
 
             const args = node.arguments ?? [];
@@ -1358,9 +1440,9 @@ export function applyMountPrefixes(
     fileContents: Map<string, string>,
     workspaceRoot: string,
 ): Record<string, ApiRecord> {
-    // Build file→[mount] map by scanning every JS/TS file for app.use() calls
-    // Map: routerAbsoluteRelPath → prefix[]
-    const filePrefixes = new Map<string, string[]>();
+    // Build the mount graph by scanning every JS/TS file for `x.use('/p', router)`
+    // calls: an edge parentFile --prefix--> childFile for each resolved mount.
+    const edgesByChild = new Map<string, Array<{ parent: string; prefix: string }>>();
 
     for (const [relPath, code] of fileContents.entries()) {
         const mounts = detectMountPoints(code);
@@ -1388,15 +1470,43 @@ export function applyMountPrefixes(
             ];
             for (const candidate of candidates) {
                 if (fileContents.has(candidate)) {
-                    const existing = filePrefixes.get(candidate) ?? [];
-                    if (!existing.includes(mount.prefix)) {
-                        existing.push(mount.prefix);
+                    const edges = edgesByChild.get(candidate) ?? [];
+                    if (!edges.some(e => e.parent === relPath && e.prefix === mount.prefix)) {
+                        edges.push({ parent: relPath, prefix: mount.prefix });
                     }
-                    filePrefixes.set(candidate, existing);
+                    edgesByChild.set(candidate, edges);
                     break;
                 }
             }
         }
+    }
+
+    // F6 (2026-12-28): compose prefixes TRANSITIVELY. `app.use('/v1', routes)`
+    // mounts routes/v1/index.js, which itself does `router.use('/users', userRoute)`:
+    // the user router's full prefix is /v1/users. Previously only the direct
+    // edge was applied, so every route lost its outer prefixes.
+    const fullPrefixMemo = new Map<string, string[]>();
+    const fullPrefixes = (file: string, visiting: Set<string>): string[] => {
+        const memo = fullPrefixMemo.get(file);
+        if (memo) return memo;
+        const edges = edgesByChild.get(file);
+        if (!edges || edges.length === 0 || visiting.has(file)) return [''];
+        visiting.add(file);
+        const out: string[] = [];
+        for (const e of edges) {
+            for (const parentPrefix of fullPrefixes(e.parent, visiting)) {
+                const composed = parentPrefix ? combinePaths(parentPrefix, e.prefix) : e.prefix;
+                if (!out.includes(composed)) out.push(composed);
+            }
+        }
+        visiting.delete(file);
+        fullPrefixMemo.set(file, out);
+        return out;
+    };
+    // Map: router file → full mount prefixes (only files that are mounted somewhere).
+    const filePrefixes = new Map<string, string[]>();
+    for (const child of edgesByChild.keys()) {
+        filePrefixes.set(child, fullPrefixes(child, new Set()));
     }
 
     if (filePrefixes.size === 0) return apiIndex; // nothing to do

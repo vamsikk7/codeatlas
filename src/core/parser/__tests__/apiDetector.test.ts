@@ -916,6 +916,53 @@ app.use('/api/todos', todoRouter);`;
             expect(entry.route).toBe('/api/todos');
         });
 
+        // F6 (2026-12-28): mounts compose through intermediate routers. The
+        // js-express corpus repo (node-express-boilerplate) does
+        // app.use('/v1', routes) → routes/v1/index.js does
+        // router.use('/users', userRoute), so GET /:userId is /v1/users/:userId.
+        it('composes nested mounts transitively (app → index router → sub-router)', () => {
+            const fileContents = new Map([
+                ['src/app.js', `const routes = require('./routes/v1');\napp.use('/v1', routes);`],
+                ['src/routes/v1/index.js', `const express = require('express');\nconst userRoute = require('./user.route');\nconst router = express.Router();\nrouter.use('/users', userRoute);\nmodule.exports = router;`],
+                ['src/routes/v1/user.route.js', `router.route('/:userId').get(getUser);`],
+            ]);
+            const apiIndex: Record<string, ApiRecord> = {
+                'GET:/:userId::src/routes/v1/user.route.js::getUser': makeApi('/:userId', 'src/routes/v1/user.route.js', 'getUser'),
+            };
+            const patched = applyMountPrefixes(apiIndex, fileContents, '/workspace');
+            expect(Object.values(patched).map(a => a.route)).toEqual(['/v1/users/:userId']);
+        });
+
+        // F6: the boilerplate idiom of an array of { path, route } literals
+        // mounted in a forEach loop.
+        it('resolves mounts declared as an array of { path, route } mounted in forEach', () => {
+            const indexCode = `
+const express = require('express');
+const authRoute = require('./auth.route');
+const userRoute = require('./user.route');
+const router = express.Router();
+const defaultRoutes = [
+  { path: '/auth', route: authRoute },
+  { path: '/users', route: userRoute },
+];
+defaultRoutes.forEach((route) => {
+  router.use(route.path, route.route);
+});
+module.exports = router;`;
+            const fileContents = new Map([
+                ['src/app.js', `const routes = require('./routes/v1');\napp.use('/v1', routes);`],
+                ['src/routes/v1/index.js', indexCode],
+                ['src/routes/v1/auth.route.js', `router.post('/login', login);`],
+                ['src/routes/v1/user.route.js', `router.get('/:userId', getUser);`],
+            ]);
+            const apiIndex: Record<string, ApiRecord> = {
+                'POST:/login::src/routes/v1/auth.route.js::login': { ...makeApi('/login', 'src/routes/v1/auth.route.js', 'login'), method: 'POST', apiId: 'POST:/login::src/routes/v1/auth.route.js::login' },
+                'GET:/:userId::src/routes/v1/user.route.js::getUser': makeApi('/:userId', 'src/routes/v1/user.route.js', 'getUser'),
+            };
+            const patched = applyMountPrefixes(apiIndex, fileContents, '/workspace');
+            expect(Object.values(patched).map(a => a.route).sort()).toEqual(['/v1/auth/login', '/v1/users/:userId']);
+        });
+
         it('leaves APIs untouched when no mount point targets their file', () => {
             const entryCode = `app.use('/api/todos', todoRouter);`; // todoRouter not imported
             const apiIndex: Record<string, ApiRecord> = {
