@@ -32,6 +32,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { resolveStorageDir } from './storageDir';
 
 export const LOCK_FILE_NAME = '.mcp-owner';
 export const PREEMPT_FILE_NAME = '.mcp-preempt';
@@ -64,7 +65,7 @@ export interface LockOwner {
  * a lock on `.codeatlas` never blocks one on `.codeatlas-sa`.
  */
 export function acquireWorkspaceLock(workspaceRoot: string, label?: string, storageDirName: string = DEFAULT_LOCK_DIR): AcquiredLock | null {
-    const lockDir = path.join(workspaceRoot, storageDirName);
+    const lockDir = resolveStorageDir(workspaceRoot, storageDirName);
     const lockPath = path.join(lockDir, LOCK_FILE_NAME);
 
     const tryCreate = (): AcquiredLock | null => {
@@ -112,7 +113,7 @@ export function acquireWorkspaceLock(workspaceRoot: string, label?: string, stor
  * the workspace store?" — without side effects.
  */
 export function readLockOwner(workspaceRoot: string, storageDirName: string = DEFAULT_LOCK_DIR): LockOwner | null {
-    const lockPath = path.join(workspaceRoot, storageDirName, LOCK_FILE_NAME);
+    const lockPath = path.join(resolveStorageDir(workspaceRoot, storageDirName), LOCK_FILE_NAME);
     if (!fs.existsSync(lockPath)) return null;
     try {
         const owner = JSON.parse(fs.readFileSync(lockPath, 'utf-8')) as LockOwner;
@@ -195,7 +196,7 @@ export interface PreemptRequest {
  *  existing request so a stuck-process MCP can re-issue. */
 export function requestPreemption(workspaceRoot: string, label = 'mcp-server', storageDirName: string = DEFAULT_LOCK_DIR): string | null {
     try {
-        const dir = path.join(workspaceRoot, storageDirName);
+        const dir = resolveStorageDir(workspaceRoot, storageDirName);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         const filePath = path.join(dir, PREEMPT_FILE_NAME);
         const payload: PreemptRequest = { pid: process.pid, requestedAt: Date.now(), label };
@@ -208,7 +209,7 @@ export function requestPreemption(workspaceRoot: string, label = 'mcp-server', s
 
 /** Read a store's preempt-request file. Returns null when absent or malformed. */
 export function readPreemptRequest(workspaceRoot: string, storageDirName: string = DEFAULT_LOCK_DIR): PreemptRequest | null {
-    const filePath = path.join(workspaceRoot, storageDirName, PREEMPT_FILE_NAME);
+    const filePath = path.join(resolveStorageDir(workspaceRoot, storageDirName), PREEMPT_FILE_NAME);
     if (!fs.existsSync(filePath)) return null;
     try {
         const data = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as PreemptRequest;
@@ -221,7 +222,7 @@ export function readPreemptRequest(workspaceRoot: string, storageDirName: string
 
 /** Remove a store's preempt-request file (called after a successful acquire). */
 export function clearPreemptRequest(workspaceRoot: string, storageDirName: string = DEFAULT_LOCK_DIR): void {
-    const filePath = path.join(workspaceRoot, storageDirName, PREEMPT_FILE_NAME);
+    const filePath = path.join(resolveStorageDir(workspaceRoot, storageDirName), PREEMPT_FILE_NAME);
     try { fs.unlinkSync(filePath); } catch { /* not there is fine */ }
 }
 
@@ -235,7 +236,7 @@ export function watchPreemptRequest(
     pollIntervalMs = 250,
     storageDirName: string = DEFAULT_LOCK_DIR,
 ): () => void {
-    const dir = path.join(workspaceRoot, storageDirName);
+    const dir = resolveStorageDir(workspaceRoot, storageDirName);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const filePath = path.join(dir, PREEMPT_FILE_NAME);
     let fired = false;
@@ -280,7 +281,7 @@ export function watchLockReclaimable(
     graceFreePolls = 3,
     storageDirName: string = DEFAULT_LOCK_DIR,
 ): () => void {
-    const lockPath = path.join(workspaceRoot, storageDirName, LOCK_FILE_NAME);
+    const lockPath = path.join(resolveStorageDir(workspaceRoot, storageDirName), LOCK_FILE_NAME);
     let consecutiveFree = 0;
     let fired = false;
     const timer = setInterval(() => {
@@ -330,7 +331,7 @@ export async function acquireWorkspaceLockPreferred(
     pollIntervalMs = 100,
     storageDirName: string = DEFAULT_LOCK_DIR,
 ): Promise<AcquiredLock | null> {
-    const lockPath = path.join(workspaceRoot, storageDirName, LOCK_FILE_NAME);
+    const lockPath = path.join(resolveStorageDir(workspaceRoot, storageDirName), LOCK_FILE_NAME);
 
     // Try immediate acquire first — covers the free / stale-and-stealable cases.
     const direct = acquireWorkspaceLock(workspaceRoot, label, storageDirName);

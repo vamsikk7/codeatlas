@@ -14,6 +14,7 @@ import { GitRefProvider } from './gitRefProvider';
 import { LazyGraphMap, makeLazyGraphsProxy, getLazyGraphMap } from './lazyGraphMap';
 import type { IRepoStore } from './storeInterfaces';
 import { parseGraphId } from '../graph/graphIdBuilder';
+import { resolveStorageDir } from './storageDir';
 
 const STORAGE_DIR = '.codeatlas';
 const LEGACY_STATE_FILE = 'state.json';
@@ -99,7 +100,7 @@ export class SnapshotStore implements IRepoStore {
     constructor(workspaceRoot: string, opts: { inMemoryOnly?: boolean; storageDirName?: string } = {}) {
         const storageDirName = opts.storageDirName ?? STORAGE_DIR;
         this.workspaceRoot = workspaceRoot;
-        this.storagePath = path.join(workspaceRoot, storageDirName);
+        this.storagePath = resolveStorageDir(workspaceRoot, storageDirName);
         this.refProvider = new GitRefProvider(workspaceRoot);
         this.sqlite = new SqliteStore(workspaceRoot, this.refProvider, opts.inMemoryOnly ?? false, storageDirName);
         this.state = this.createDefaultState();

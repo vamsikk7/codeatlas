@@ -25,6 +25,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import { GitRefProvider, PRE_GIT_REF } from './gitRefProvider';
+import { resolveStorageDir } from './storageDir';
 
 const STORAGE_DIR = '.codeatlas';
 const DB_FILE = 'state.db';
@@ -330,7 +331,7 @@ export class SqliteStore {
         storageDirName: string = STORAGE_DIR,
     ) {
         this.workspaceRoot = workspaceRoot;
-        this.storageDir = path.join(workspaceRoot, storageDirName);
+        this.storageDir = resolveStorageDir(workspaceRoot, storageDirName);
         this.dbPath = path.join(this.storageDir, DB_FILE);
         this.refProvider = refProvider;
         this.inMemoryOnly = inMemoryOnly;

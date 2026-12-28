@@ -27,6 +27,7 @@ import { AggregatorStore } from '../core/storage/aggregatorStore';
 import { MONOREPO_DB_FILE } from '../core/storage/monorepoDbSchema';
 import type { RepoRow } from '../core/storage/storeInterfaces';
 import { WorkspaceScanner } from '../core/scanner/workspaceScanner';
+import { resolveStorageDir } from '../core/storage/storageDir';
 
 export type BootstrapStatus =
     | { status: 'not_a_codebase'; scanned: number; supportedFiles: number; reason: string }
@@ -247,7 +248,7 @@ export class WorkspaceBootstrap {
         // tool description advertises is undiscoverable.
         const storageDir = this.opts.storageDirName ?? '.codeatlas';
         let effectiveStorageDir = storageDir;
-        let monorepoDbPath = path.join(this.workspaceRoot, storageDir, MONOREPO_DB_FILE);
+        let monorepoDbPath = path.join(resolveStorageDir(this.workspaceRoot, storageDir), MONOREPO_DB_FILE);
         if (!fs.existsSync(monorepoDbPath) && storageDir !== '.codeatlas') {
             const fallback = path.join(this.workspaceRoot, '.codeatlas', MONOREPO_DB_FILE);
             if (fs.existsSync(fallback)) {
@@ -270,7 +271,7 @@ export class WorkspaceBootstrap {
                 const det = detectMultiRepoMode(this.workspaceRoot);
                 if (det.isMultiRepo && det.repos.length >= 2) {
                     const { AggregatorStore } = await import('../core/storage/aggregatorStore');
-                    const dirPath = path.join(this.workspaceRoot, storageDir);
+                    const dirPath = resolveStorageDir(this.workspaceRoot, storageDir);
                     if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
                     const agg = new AggregatorStore(this.workspaceRoot, { storageDirName: storageDir });
                     await agg.init();
@@ -297,7 +298,7 @@ export class WorkspaceBootstrap {
                     }
                     agg.save();
                     agg.close();
-                    monorepoDbPath = path.join(this.workspaceRoot, storageDir, MONOREPO_DB_FILE);
+                    monorepoDbPath = path.join(resolveStorageDir(this.workspaceRoot, storageDir), MONOREPO_DB_FILE);
                     log(`multi-repo: auto-built aggregator at ${monorepoDbPath} with ${det.repos.length} repos (${det.repos.map(r => r.name).join(', ')})`);
                 }
             } catch (err: any) {
@@ -340,7 +341,7 @@ export class WorkspaceBootstrap {
         // only when another live MCP holds the lock OR the extension doesn't
         // yield in time.
         const lockOk = this.readOnly ? false : await this.tryAcquireLockPreferred();
-        const dbExists = fs.existsSync(path.join(this.workspaceRoot, storageDir, 'state.db'));
+        const dbExists = fs.existsSync(path.join(resolveStorageDir(this.workspaceRoot, storageDir), 'state.db'));
 
         if (!lockOk) {
             // Read-only: don't init, don't watch. Just expose what's already there.

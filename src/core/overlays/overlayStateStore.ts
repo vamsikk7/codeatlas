@@ -12,13 +12,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { OverlayStatePersistence } from './overlayRegistry';
 import type { OverlayStateRow } from './overlayTypes';
+import { resolveStorageDir } from '../storage/storageDir';
 
 export function createFileOverlayPersistence(
     workspaceRoot: string,
     storageDirName = '.codeatlas',
     log: (msg: string) => void = () => { /* silent */ },
 ): OverlayStatePersistence {
-    const filePath = path.join(workspaceRoot, storageDirName, 'overlay-state.json');
+    const filePath = path.join(resolveStorageDir(workspaceRoot, storageDirName), 'overlay-state.json');
     return {
         loadRows(): OverlayStateRow[] | undefined {
             try {
