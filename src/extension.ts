@@ -98,6 +98,7 @@ import { registerExportFileCommands } from './handlers/exportFileCommands';
 import { registerGitDiffCommands } from './handlers/gitDiffCommands';
 import { parseGraphId } from './core/graph/graphIdBuilder';
 import { isTelemetryOff } from './lib/telemetryOptOut';
+import { shouldAutoOpenBrowser } from './lib/autoOpenBrowser';
 
 // Clerk publishable key — the frontend API host is derived from this automatically
 // URL of the hosted auth-page/index.html (deploy to GitHub Pages, Vercel, etc.)
@@ -2142,10 +2143,11 @@ export async function activate(context: vscode.ExtensionContext) {
         // Existing browser tabs auto-reconnect via WebSocket.
         // Only open on first-ever activation (no tab has ever connected).
         const hasEverOpened = context.globalState.get<boolean>('codeatlas.browserOpened', false);
-        if (!hasEverOpened) {
+        const openOnFirstRun = config.get<boolean>('openBrowserOnFirstRun', true) !== false;
+        if (!hasEverOpened && openOnFirstRun) {
             // First activation — open browser tab and remember
             setTimeout(() => {
-                if (!wsBridge?.hasClients()) {
+                if (shouldAutoOpenBrowser({ hasEverOpened, hasClients: !!wsBridge?.hasClients(), settingEnabled: openOnFirstRun })) {
                     vscode.commands.executeCommand('codeatlas.openInBrowser');
                     context.globalState.update('codeatlas.browserOpened', true);
                 }

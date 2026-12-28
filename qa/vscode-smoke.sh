@@ -17,7 +17,7 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 U="$(mktemp -d)"; E="$(mktemp -d)"
 mkdir -p "$U/User"
 cat > "$U/User/settings.json" <<JSON
-{ "codeatlas.browserPort": $PORT, "telemetry.telemetryLevel": "off", "workbench.startupEditor": "none",
+{ "codeatlas.browserPort": $PORT, "codeatlas.openBrowserOnFirstRun": false, "telemetry.telemetryLevel": "off", "workbench.startupEditor": "none",
   "security.workspace.trust.enabled": false, "update.mode": "none", "extensions.autoUpdate": false }
 JSON
 

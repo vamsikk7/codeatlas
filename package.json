@@ -459,6 +459,11 @@
                     "default": true,
                     "description": "Automatically update diagrams when files are saved."
                 },
+                "codeatlas.openBrowserOnFirstRun": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Open the diagrams in your browser automatically the first time CodeAtlas activates. Turn off to open them only when you run 'CodeAtlas: Open in Browser'."
+                },
                 "codeatlas.telemetry.enabled": {
                     "type": "boolean",
                     "default": false,
