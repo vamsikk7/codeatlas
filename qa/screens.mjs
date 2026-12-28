@@ -44,6 +44,14 @@ for (const [i, route] of routes.entries()) {
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    // Fully local (D-1/D-2): the UI must never contact a non-loopback host.
+    const egress = [];
+    page.on('request', (r) => {
+        try {
+            const u = new URL(r.url());
+            if (/^(https?|wss?):$/.test(u.protocol) && !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) egress.push(r.url());
+        } catch { /* data:, blob: etc. */ }
+    });
     const url = route === 'home' ? `${baseUrl}/` : `${baseUrl}/#/${route}`;
     let navError = null;
     const t0 = Date.now();
@@ -68,9 +76,11 @@ for (const [i, route] of routes.entries()) {
     const failed = FAIL_RULES.filter((r) => r.test(text)).map((r) => r.id);
     if (navError) failed.push('nav-error');
     if (readyMs !== null && readyMs > SLOW_MS) failed.push('slow');
+    if (egress.length) failed.push('egress');
     report.push({
         route, url, file, navError, failed, readyMs,
         consoleErrors: errors,
+        egress,
         textLength: text.length,
         textHead: text.replace(/\s+/g, ' ').slice(0, 240),
     });
