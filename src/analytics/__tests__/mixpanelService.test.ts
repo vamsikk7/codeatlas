@@ -130,8 +130,13 @@ describe('MixpanelService — Mixpanel HTTP envelope', () => {
     const realFetch = (globalThis as any).fetch;
     let captured: { url: string; init: any } | null = null;
     let captures: { url: string; init: any }[] = [];
+    let savedTelemetry: string | undefined;
 
     beforeEach(() => {
+        // Telemetry is opt-in (D-2); these tests check the HTTP shape of an
+        // opted-in send.
+        savedTelemetry = process.env.CODEATLAS_TELEMETRY;
+        process.env.CODEATLAS_TELEMETRY = '1';
         captured = null;
         captures = [];
         (globalThis as any).fetch = (url: string, init: any) => {
@@ -147,6 +152,8 @@ describe('MixpanelService — Mixpanel HTTP envelope', () => {
 
     afterEach(() => {
         (globalThis as any).fetch = realFetch;
+        if (savedTelemetry === undefined) delete process.env.CODEATLAS_TELEMETRY;
+        else process.env.CODEATLAS_TELEMETRY = savedTelemetry;
     });
 
     it('POSTs to api.mixpanel.com/track (US region) with JSON array body', async () => {
@@ -267,7 +274,7 @@ describe('MixpanelService — Mixpanel HTTP envelope', () => {
  * surfaces, which made the claim in PRIVACY.md false. These tests fail against
  * the old behaviour.
  */
-describe('MixpanelService — environment opt-out (audit S9)', () => {
+describe('MixpanelService — opt-in and opt-out signals (D-2, audit S9)', () => {
     let fetchSpy: ReturnType<typeof vi.fn>;
     const saved: Record<string, string | undefined> = {};
 
@@ -289,9 +296,28 @@ describe('MixpanelService — environment opt-out (audit S9)', () => {
         vi.unstubAllGlobals();
     });
 
-    it('sends when neither opt-out signal is set (control)', async () => {
+    // D-2 (2026-12-28): telemetry is opt-in.
+    it('sends nothing by default: no setting, no env', async () => {
+        new MixpanelService('9.9.9').track('test_event');
+        await new Promise((r) => setTimeout(r, 20));
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('sends when CODEATLAS_TELEMETRY=1 opts in', async () => {
+        process.env.CODEATLAS_TELEMETRY = '1';
         new MixpanelService('9.9.9').track('test_event');
         await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    });
+
+    it('sends when the codeatlas.telemetry.enabled setting is on', async () => {
+        const realGetConfiguration = vscodeMock.workspace.getConfiguration;
+        vscodeMock.workspace.getConfiguration = (() => ({ get: (k: string) => (k === 'telemetry.enabled' ? true : undefined), update: async () => {} })) as any;
+        try {
+            new MixpanelService('9.9.9').track('test_event');
+            await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+        } finally {
+            vscodeMock.workspace.getConfiguration = realGetConfiguration;
+        }
     });
 
     for (const value of ['0', 'false', 'off', 'no']) {

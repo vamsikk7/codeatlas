@@ -1,57 +1,55 @@
 /**
- * Audit S9 — one opt-out predicate shared by every telemetry surface.
- *
- * These tests pin the accepted values. They matter because the three surfaces
- * (extension Mixpanel, MCP Mixpanel, Sentry) used to disagree, and a user who
- * sets DO_NOT_TRACK must be silenced everywhere or the privacy claim in
- * PRIVACY.md is false.
+ * D-2 (2026-12-28): telemetry is OPT-IN. One predicate is shared by every
+ * telemetry surface (extension Mixpanel, MCP Mixpanel, Sentry in the extension
+ * host, the MCP server and the webview), so the privacy claim in PRIVACY.md
+ * ("nothing leaves your machine unless you turn telemetry on") holds for all of them.
  */
 import { describe, it, expect } from 'vitest';
-import { isTelemetryOptedOut } from '../telemetryOptOut';
+import { isTelemetryOff } from '../telemetryOptOut';
 
-describe('isTelemetryOptedOut', () => {
-    it('defaults to opted IN when nothing is set', () => {
-        expect(isTelemetryOptedOut({})).toBe(false);
+describe('isTelemetryOff (opt-in)', () => {
+    it('is OFF when nothing is set', () => {
+        expect(isTelemetryOff({})).toBe(true);
     });
 
-    describe('CODEATLAS_TELEMETRY', () => {
-        for (const v of ['0', 'false', 'off', 'no']) {
-            it(`opts out on "${v}"`, () => {
-                expect(isTelemetryOptedOut({ CODEATLAS_TELEMETRY: v })).toBe(true);
+    describe('CODEATLAS_TELEMETRY opts in', () => {
+        for (const v of ['1', 'true', 'on', 'yes']) {
+            it(`turns telemetry on with "${v}"`, () => {
+                expect(isTelemetryOff({ CODEATLAS_TELEMETRY: v })).toBe(false);
             });
         }
-        for (const v of ['1', 'true', 'on', 'yes', '']) {
-            it(`stays opted in on "${v}"`, () => {
-                expect(isTelemetryOptedOut({ CODEATLAS_TELEMETRY: v })).toBe(false);
+        for (const v of ['0', 'false', 'off', 'no', '', 'maybe']) {
+            it(`stays off with "${v}"`, () => {
+                expect(isTelemetryOff({ CODEATLAS_TELEMETRY: v })).toBe(true);
             });
         }
         it('is case-insensitive and tolerates surrounding whitespace', () => {
-            expect(isTelemetryOptedOut({ CODEATLAS_TELEMETRY: '  OFF  ' })).toBe(true);
-            expect(isTelemetryOptedOut({ CODEATLAS_TELEMETRY: 'False' })).toBe(true);
+            expect(isTelemetryOff({ CODEATLAS_TELEMETRY: '  ON  ' })).toBe(false);
+            expect(isTelemetryOff({ CODEATLAS_TELEMETRY: 'True' })).toBe(false);
         });
     });
 
-    describe('DO_NOT_TRACK', () => {
+    describe('a caller setting opts in (the extension\'s codeatlas.telemetry.enabled)', () => {
+        it('turns telemetry on when the setting is true', () => {
+            expect(isTelemetryOff({}, true)).toBe(false);
+        });
+        it('stays off when the setting is false', () => {
+            expect(isTelemetryOff({}, false)).toBe(true);
+        });
+    });
+
+    describe('DO_NOT_TRACK always wins', () => {
         for (const v of ['1', 'true', 'yes']) {
-            it(`opts out on "${v}"`, () => {
-                expect(isTelemetryOptedOut({ DO_NOT_TRACK: v })).toBe(true);
+            it(`keeps telemetry off on "${v}" even when opted in`, () => {
+                expect(isTelemetryOff({ DO_NOT_TRACK: v, CODEATLAS_TELEMETRY: '1' })).toBe(true);
+                expect(isTelemetryOff({ DO_NOT_TRACK: v }, true)).toBe(true);
             });
         }
-        // DNT's convention is that only an explicit affirmative means "do not
-        // track" — "0" means the user has expressed no preference, NOT consent
-        // to be tracked beyond the default.
-        for (const v of ['0', 'false', '']) {
-            it(`stays opted in on "${v}"`, () => {
-                expect(isTelemetryOptedOut({ DO_NOT_TRACK: v })).toBe(false);
-            });
-        }
-        it('is case-insensitive', () => {
-            expect(isTelemetryOptedOut({ DO_NOT_TRACK: 'TRUE' })).toBe(true);
+        it('ignores non-affirmative DO_NOT_TRACK values', () => {
+            expect(isTelemetryOff({ DO_NOT_TRACK: '0', CODEATLAS_TELEMETRY: '1' })).toBe(false);
         });
-    });
-
-    it('either signal alone is sufficient', () => {
-        expect(isTelemetryOptedOut({ CODEATLAS_TELEMETRY: 'on', DO_NOT_TRACK: '1' })).toBe(true);
-        expect(isTelemetryOptedOut({ CODEATLAS_TELEMETRY: 'off', DO_NOT_TRACK: '0' })).toBe(true);
+        it('CODEATLAS_TELEMETRY=0 turns it off even when a setting opted in', () => {
+            expect(isTelemetryOff({ CODEATLAS_TELEMETRY: '0' }, true)).toBe(true);
+        });
     });
 });

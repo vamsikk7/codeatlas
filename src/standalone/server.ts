@@ -30,6 +30,7 @@ import { isHeadlineApiRecord } from '../core/graph/entryPointCounts';
 import { PrWatcher, createFileLedger, listOpenPrsGithub } from '../core/review/prWatcher';
 import { reviewPrInClone } from '../core/review/prCloneRunner';
 import { getGithubRemote } from '../core/git/githubReader';
+import { isTelemetryOff } from '../lib/telemetryOptOut';
 
 export interface StandaloneServerOptions {
     workspaceRoot: string;
@@ -155,6 +156,7 @@ export async function startStandaloneServer(opts: StandaloneServerOptions): Prom
             flowGraphCount: graphIds.filter((id) => id.startsWith('flow:')).length,
             sequenceGraphCount: graphIds.filter((id) => id.startsWith('sequence:')).length,
             initialized: true,
+            telemetryEnabled: !isTelemetryOff(process.env), // D-2: opt-in via CODEATLAS_TELEMETRY=1
             hasGitRemote: false,
             gitHubConnected: false,
             editorUriScheme: 'vscode',

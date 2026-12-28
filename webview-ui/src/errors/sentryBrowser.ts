@@ -27,8 +27,17 @@ interface SentryReactSdk {
 
 let sdk: SentryReactSdk | null = null;
 let initialized = false;
+// D-2 (2026-12-28): opt-in. The host (extension or standalone server) reports
+// whether the user turned telemetry on; until it says yes, nothing starts.
+let consent = false;
+
+/** Called by the app when the host's workspaceInfo reports telemetryEnabled. */
+export function setTelemetryConsent(enabled: boolean): void {
+    consent = enabled;
+}
 
 function isOptedOut(): boolean {
+    if (!consent) return true; // opt-in: no host consent, no telemetry (D-2)
     // The webview runs in the browser; `import.meta.env` carries Vite's
     // env vars, and the host page may set these via the launch URL.
     try {
@@ -115,4 +124,5 @@ export function captureException(err: unknown, extra?: Record<string, unknown>):
 export function _resetForTests(): void {
     sdk = null;
     initialized = false;
+    consent = false;
 }

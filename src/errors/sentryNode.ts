@@ -24,7 +24,7 @@
 import * as crypto from 'crypto';
 import * as os from 'os';
 
-import { isTelemetryOptedOut } from '../lib/telemetryOptOut';
+import { isTelemetryOff } from '../lib/telemetryOptOut';
 
 declare const CODEATLAS_SENTRY_DSN: string | undefined;
 
@@ -41,10 +41,11 @@ let sdk: SentrySdk | null = null;
 let initialized = false;
 let activeContext: SentryContext | null = null;
 
-function isOptedOut(): boolean {
-    // Audit S9 — shared with mcpAnalytics.ts and mixpanelService.ts so one
-    // `DO_NOT_TRACK=1` silences every surface, not two of three.
-    return isTelemetryOptedOut(process.env ?? {});
+function isOptedOut(optedIn: boolean): boolean {
+    // D-2 (2026-12-28): opt-in, shared with mcpAnalytics.ts and
+    // mixpanelService.ts. The extension passes its codeatlas.telemetry.enabled
+    // setting; the MCP server relies on CODEATLAS_TELEMETRY=1.
+    return isTelemetryOff(process.env ?? {}, optedIn);
 }
 
 function getDsn(): string | null {
@@ -82,11 +83,11 @@ function shouldDropEvent(event: any): boolean {
  * (e.g. re-activation in dev mode) are no-ops. Safe to call before the
  * SDK is installed — falls through silently.
  */
-export function initSentry(context: SentryContext): void {
+export function initSentry(context: SentryContext, opts: { optedIn?: boolean } = {}): void {
     if (initialized) return;
     initialized = true;
     activeContext = context;
-    if (isOptedOut()) {
+    if (isOptedOut(opts.optedIn === true)) {
         // Telemetry off → leave sdk = null so all subsequent calls
         // short-circuit. Log nothing — opt-out is silent by design.
         return;

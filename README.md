@@ -38,19 +38,18 @@ Install the extension. CodeAtlas **auto-scans your workspace on launch** and bui
 
 ## Getting Started
 
-1. **Install** from the VS Code Marketplace
+1. **Install** from Open VSX or the VS Code Marketplace
 2. **Diagrams build automatically** on extension launch — no manual step needed
 3. **Click "Open in Browser"** in the welcome panel or run `CodeAtlas: Open in Browser`
-4. **Sign in** (free account) to view diagrams in the browser UI
-5. Navigate: click any node to drill deeper through all 5 layers
+4. Navigate: click any node to drill deeper through all 5 layers
 
-> Diagrams are built and synced without authentication. Sign-in is only required to view them.
+> No account, no sign-in, no server: everything runs on your machine.
 
 ### Browser UI
 
 CodeAtlas runs a local server at `http://localhost:7742` that serves the full diagram viewer:
 
-- **Home page** — workspace stats, quick-nav buttons, commands, sign-in
+- **Home page** — workspace stats, quick-nav buttons, commands
 - **Floating explorer sidebar** — Services, Feature Areas, APIs, Files, Functions (toggle with ☰)
 - **Live updates** — save a file in VS Code, browser updates in real time
 - **Auto-reconnect** — if VS Code reloads, browser reconnects automatically
@@ -498,26 +497,24 @@ When both run on the same workspace, MCP wins write ownership. The extension wat
 
 ### Telemetry
 
-CodeAtlas sends anonymous product-usage events so we can understand which features
-are used and debug issues across editors and platforms.
+**Off by default.** CodeAtlas sends nothing unless you opt in with the VS Code
+setting `codeatlas.telemetry.enabled` (or `CODEATLAS_TELEMETRY=1` for the MCP
+server). If you opt in, it sends anonymous product-usage events and crash
+reports so we can see which features are used and fix failures across editors.
 
-**What we collect:**
+**What opted-in telemetry contains:**
 
-- **Lifecycle events** — first install, update, launch (extension version,
-  days-since-install).
-- **Interaction events** — which features are used: Code Review, Timeline
-  Replay, Git Diff, Initialize, Resync, Sign-In.
-- **Editor context** — editor name (e.g. *Visual Studio Code*, *Cursor*, *VSCodium*),
-  uri scheme, distribution channel (Marketplace vs Open VSX), platform, architecture,
-  remote-mode kind (WSL / SSH / dev-container).
-- **Anonymous device ID** — a per-device hash provided by VS Code
-  (`vscode.env.machineId`). Not tied to your real identity unless you sign in.
-- **User account when signed in** — your email and a generated user identifier,
-  only after explicit sign-in. Used to associate device events with your account.
-- **Error and notification events** — feature failures, parse errors, and warning
-  toasts shown.
+- **Lifecycle events**: install, update (extension version, days since install).
+- **Interaction events**: which features are used (Code Review, Timeline
+  Replay, Git Diff, Initialize, Resync).
+- **Editor context**: editor name (e.g. *Visual Studio Code*, *Cursor*,
+  *VSCodium*), distribution channel (Marketplace or Open VSX), platform,
+  architecture, remote kind (WSL / SSH / dev container).
+- **Anonymous device ID**: a per-device hash from VS Code (`vscode.env.machineId`).
+  There are no accounts, so events never carry a name, email or user id.
+- **Errors**: feature failures, parse errors and warning toasts.
 
-**What we do NOT collect:**
+**What it never contains:**
 
 - Your source code or any file content
 - File names or directory structure
@@ -526,12 +523,9 @@ are used and debug issues across editors and platforms.
 - LLM responses or Code Review findings text
 - Any value entered into a password field, API key, or secret
 
-**How to opt out:**
-
-- Stay signed out — events are then attributed only to an anonymous device hash
-  with no email or user identifier attached.
-- Block `api2.amplitude.com` at the firewall (or disable network access for the
-  VS Code extension host) for a complete opt-out.
+`DO_NOT_TRACK=1`, `CODEATLAS_TELEMETRY=0` and VS Code's
+`"telemetry.telemetryLevel": "off"` keep it off even after you opt in. Details:
+[PRIVACY.md](PRIVACY.md).
 
 ---
 
@@ -546,7 +540,7 @@ are used and debug issues across editors and platforms.
 | **Timeline Replay** | Cinematic commit walkthrough through all layers | Not available |
 | **Health Report** | Dead code, cycles, coupling, god files | Separate linter |
 | **Browser mode** | Full UI at localhost:7742 | Editor only |
-| **Offline** | Code analysis fully local; anonymous usage telemetry only — see Privacy section | Often cloud-dependent |
+| **Offline** | Fully local: no account, no server; telemetry off unless you opt in | Often cloud-dependent |
 | **MCP Server** | AI assistants can query your architecture | Not available |
 
 ---

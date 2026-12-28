@@ -17,7 +17,7 @@
  *      that doesn't leak the path content.
  *   7. Truncation: long error messages are cut to the documented cap.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -102,11 +102,13 @@ describe('mcpAnalytics — opt-out', () => {
         try { expect(isTelemetryDisabled()).toBe(true); } finally { restore(); }
     });
 
-    it('default (no env) is enabled', () => {
+    // D-2 (2026-12-28): telemetry is opt-in.
+    it('default (no env) is DISABLED', () => {
         delete process.env.CODEATLAS_TELEMETRY;
         delete process.env.DO_NOT_TRACK;
-        try { expect(isTelemetryDisabled()).toBe(false); } finally { restore(); }
+        try { expect(isTelemetryDisabled()).toBe(true); } finally { restore(); }
     });
+
 
     it('CODEATLAS_TELEMETRY=1 leaves telemetry enabled', () => {
         process.env.CODEATLAS_TELEMETRY = '1';
@@ -128,8 +130,14 @@ describe('mcpAnalytics — opt-out', () => {
         try { expect(new McpAnalytics(baseCtx).enabled).toBe(false); } finally { restore(); }
     });
 
-    it('McpAnalytics.enabled is true by default', () => {
+    it('McpAnalytics.enabled is false by default (opt-in, D-2)', () => {
         delete process.env.CODEATLAS_TELEMETRY;
+        delete process.env.DO_NOT_TRACK;
+        try { expect(new McpAnalytics(baseCtx).enabled).toBe(false); } finally { restore(); }
+    });
+
+    it('McpAnalytics.enabled is true when CODEATLAS_TELEMETRY=1', () => {
+        process.env.CODEATLAS_TELEMETRY = '1';
         delete process.env.DO_NOT_TRACK;
         try { expect(new McpAnalytics(baseCtx).enabled).toBe(true); } finally { restore(); }
     });
@@ -180,9 +188,13 @@ describe('mcpAnalytics — install stamping', () => {
 });
 
 describe('mcpAnalytics — queue + flush', () => {
+    // Telemetry is opt-in (D-2): these tests exercise an opted-in queue.
     beforeEach(() => {
-        delete process.env.CODEATLAS_TELEMETRY;
+        process.env.CODEATLAS_TELEMETRY = '1';
         delete process.env.DO_NOT_TRACK;
+    });
+    afterEach(() => {
+        delete process.env.CODEATLAS_TELEMETRY;
     });
 
     it('track() pushes onto the in-memory queue and flush() drains it without throwing', async () => {
@@ -312,9 +324,13 @@ describe('mcpAnalytics — workspace hash', () => {
 });
 
 describe('mcpAnalytics — Mixpanel envelope shape', () => {
+    // Opted-in sends (telemetry is opt-in since D-2).
     beforeEach(() => {
-        delete process.env.CODEATLAS_TELEMETRY;
+        process.env.CODEATLAS_TELEMETRY = '1';
         delete process.env.DO_NOT_TRACK;
+    });
+    afterEach(() => {
+        delete process.env.CODEATLAS_TELEMETRY;
     });
 
     it('every event has `event` (not `event_type`) at the top level', () => {
@@ -353,7 +369,7 @@ describe('mcpAnalytics — Mixpanel envelope shape', () => {
         expect((ev.properties as any).mcp_server_version).toBe('2.1.2');
     });
 
-    it('distinct_id falls back to $device_id when no signed-in session exists', () => {
+    it('distinct_id is the anonymous $device_id (there are no accounts)', () => {
         const a = new McpAnalytics(baseCtx);
         a.track('shape_check_4');
         const p = a._testHooks.getQueue()[0].properties as any;
@@ -413,13 +429,16 @@ describe('mcpAnalytics — compareSemver', () => {
 });
 
 describe('mcpAnalytics — version stamping (#mcp_version_installed)', () => {
+    // Opted-in sends (telemetry is opt-in since D-2).
+    afterEach(() => { delete process.env.CODEATLAS_TELEMETRY; });
+
     function clearLastVersionFile(): void {
         try { fs.unlinkSync(LAST_VERSION_FILE); } catch { /* not there, fine */ }
     }
 
     beforeEach(() => {
         clearLastVersionFile();
-        delete process.env.CODEATLAS_TELEMETRY;
+        process.env.CODEATLAS_TELEMETRY = '1'; // opted in (D-2)
         delete process.env.DO_NOT_TRACK;
     });
 

@@ -26,7 +26,19 @@
  * outbound network calls regardless of which event fired.
  */
 import * as vscode from 'vscode';
-import { isTelemetryOptedOut } from '../lib/telemetryOptOut';
+import { isTelemetryOff } from '../lib/telemetryOptOut';
+
+/**
+ * D-2 (2026-12-28): telemetry is opt-in. True only when the user turned on
+ * `codeatlas.telemetry.enabled` (default false).
+ */
+export function telemetrySettingOptedIn(): boolean {
+    try {
+        return vscode.workspace.getConfiguration('codeatlas').get<boolean>('telemetry.enabled') === true;
+    } catch {
+        return false;
+    }
+}
 
 // Build-time injected via esbuild's `define`. CI provisions
 // `CODEATLAS_MIXPANEL_TOKEN`; local dev gets the no-op sentinel so
@@ -206,12 +218,10 @@ export class MixpanelService {
         if (typeof vscode.env.isTelemetryEnabled === 'boolean' && !vscode.env.isTelemetryEnabled) {
             return;
         }
-        // Audit S9 (2026-10-03) — the VS Code setting above was previously the
-        // ONLY gate here, while Sentry and the MCP server both honoured
-        // `CODEATLAS_TELEMETRY=0` / `DO_NOT_TRACK=1`. A user who set either env
-        // var was silenced on two surfaces out of three and had no way to know.
-        // Same shared predicate as the other two now.
-        if (isTelemetryOptedOut()) {
+        // D-2 (2026-12-28): telemetry is OPT-IN. Off unless the user turned on
+        // `codeatlas.telemetry.enabled` (or CODEATLAS_TELEMETRY=1); DO_NOT_TRACK
+        // always wins. Same shared predicate as Sentry and the MCP server.
+        if (isTelemetryOff(process.env, telemetrySettingOptedIn())) {
             return;
         }
         const editorCtx = detectEditorContext();
@@ -281,7 +291,7 @@ export class MixpanelService {
         // already check this; repeating it here means a future call path that
         // reaches send() directly still cannot phone home against the user's
         // stated preference.
-        if (isTelemetryOptedOut()) return;
+        if (isTelemetryOff(process.env, telemetrySettingOptedIn())) return;
         const debug = process.env.CODEATLAS_TELEMETRY_DEBUG === '1';
         if (debug) {
             for (const ev of events) {

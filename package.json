@@ -459,6 +459,11 @@
                     "default": true,
                     "description": "Automatically update diagrams when files are saved."
                 },
+                "codeatlas.telemetry.enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "markdownDescription": "Send anonymous usage events and crash reports to help improve CodeAtlas. **Off by default**: CodeAtlas works fully locally and sends nothing unless you turn this on. VS Code's `telemetry.telemetryLevel: off` and the `DO_NOT_TRACK=1` environment variable always keep it off. No code, file names or paths are ever sent. See PRIVACY.md."
+                },
                 "codeatlas.crossRepoPush": {
                     "type": "boolean",
                     "default": true,

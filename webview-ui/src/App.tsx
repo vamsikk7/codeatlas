@@ -364,6 +364,8 @@ export interface WorkspaceInfo {
     flowGraphCount?: number;
     sequenceGraphCount?: number;
     initialized: boolean;
+    /** D-2: true only when the user opted in to telemetry (host-decided). */
+    telemetryEnabled?: boolean;
     hasGitRemote: boolean;
     gitHubConnected: boolean;
     gitHubUser?: { login: string; avatar_url: string; html_url: string };
@@ -1461,6 +1463,14 @@ function App() {
                     break;
                 }
                 case 'workspaceInfo':
+                    // D-2 (2026-12-28): crash reporting is opt-in. Start Sentry only
+                    // when the host says the user turned telemetry on.
+                    if ((message as unknown as WorkspaceInfo).telemetryEnabled === true) {
+                        void import('./errors/sentryBrowser').then(({ setTelemetryConsent, initSentryBrowser }) => {
+                            setTelemetryConsent(true);
+                            return initSentryBrowser();
+                        }).catch(() => {});
+                    }
                     // Issue #431: detect workspace switch and reload to clear stale state.
                     maybeReloadOnWorkspaceSwitch(
                         (message as unknown as WorkspaceInfo).workspaceRoot,

@@ -170,7 +170,7 @@ async function runServer() {
         }
     });
 
-    // Telemetry. Opt-OUT via `CODEATLAS_TELEMETRY=0` (or `DO_NOT_TRACK=1`).
+    // Telemetry. OPT-IN via `CODEATLAS_TELEMETRY=1` (D-2); `DO_NOT_TRACK=1` always wins.
     // Boot is emitted before any tool registration so we capture every
     // server start, even ones that fail later.
     const analytics = new McpAnalytics({
@@ -348,17 +348,15 @@ async function runServer() {
         // Daemon mode — no MCP client over stdio.
         process.stderr.write(`CodeAtlas MCP daemon running browser-only (no stdio) for workspace: ${workspaceRoot}\n`);
     }
-    // One-time notice so users can see telemetry is on and how to disable it.
-    // Goes to stderr so it doesn't interfere with the stdio JSON-RPC stream.
+    // One-time notice stating the real telemetry state. Goes to stderr so it
+    // doesn't interfere with the stdio JSON-RPC stream. D-2 (2026-12-28):
+    // telemetry is opt-in, so the default line says nothing is sent.
     if (!process.env.CODEATLAS_TELEMETRY_NOTICE_SUPPRESS) {
-        // The notice MUST reflect the real state — printing "telemetry is on"
-        // while `CODEATLAS_TELEMETRY=0`/`DO_NOT_TRACK` disabled it made the flag
-        // look ignored (it isn't: analytics + Sentry both no-op when disabled).
         process.stderr.write(
             analytics.enabled
-                ? 'CodeAtlas: anonymous usage telemetry is on. Disable with `CODEATLAS_TELEMETRY=0` ' +
-                  '(or `DO_NOT_TRACK=1`). See https://github.com/vamsikk7/codeatlas-live-issues for the policy.\n'
-                : 'CodeAtlas: telemetry disabled via CODEATLAS_TELEMETRY / DO_NOT_TRACK — nothing is sent.\n'
+                ? 'CodeAtlas: anonymous usage telemetry is ON because CODEATLAS_TELEMETRY=1. ' +
+                  'Unset it (or set DO_NOT_TRACK=1) to send nothing. Policy: PRIVACY.md in github.com/vamsikk7/codeatlas.\n'
+                : 'CodeAtlas: telemetry is off — nothing is sent. (Opt in with CODEATLAS_TELEMETRY=1.)\n'
         );
     }
 

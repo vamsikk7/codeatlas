@@ -115,6 +115,24 @@ describe('standaloneMessageHandler — ready handshake', () => {
             expect(caps?.capabilities ?? {}).not.toHaveProperty('canSignIn');
         });
 
+        // D-2 (2026-12-28): the webview starts crash reporting only when the host
+        // says telemetry is on, and it is opt-in.
+        it('workspaceInfo reports telemetryEnabled=false by default and true with CODEATLAS_TELEMETRY=1', async () => {
+            const saved = process.env.CODEATLAS_TELEMETRY;
+            try {
+                delete process.env.CODEATLAS_TELEMETRY;
+                const d1 = mkDeps();
+                await makeHandler(d1).handle({ type: 'ready' }, 'c1');
+                expect([...d1.broadcasts, ...d1.sent].find(m => m.type === 'workspaceInfo')?.telemetryEnabled).toBe(false);
+                process.env.CODEATLAS_TELEMETRY = '1';
+                const d2 = mkDeps();
+                await makeHandler(d2).handle({ type: 'ready' }, 'c1');
+                expect([...d2.broadcasts, ...d2.sent].find(m => m.type === 'workspaceInfo')?.telemetryEnabled).toBe(true);
+            } finally {
+                if (saved === undefined) delete process.env.CODEATLAS_TELEMETRY; else process.env.CODEATLAS_TELEMETRY = saved;
+            }
+        });
+
         it('runs a tool command with no signed-in user', async () => {
             const d = mkDeps();
             await makeHandler(d).handle({ type: 'runCommand', command: 'codeatlas.analyzeImpact' }, 'c1');

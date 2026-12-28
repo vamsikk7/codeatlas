@@ -690,9 +690,9 @@ When both the [CodeAtlas VS Code extension](https://marketplace.visualstudio.com
 
 ### "No telemetry events showing up in my dashboard"
 
-This is intentional opt-out — telemetry IS enabled by default unless you set `CODEATLAS_TELEMETRY=0` or `DO_NOT_TRACK=1`. To verify events are firing:
+Telemetry is off by default. Events are sent only with `CODEATLAS_TELEMETRY=1`, and never while `DO_NOT_TRACK=1` is set. To verify events are firing after opting in:
 ```bash
-CODEATLAS_TELEMETRY_DEBUG=1 npx codeatlas-mcp <workspace>
+CODEATLAS_TELEMETRY=1 CODEATLAS_TELEMETRY_DEBUG=1 npx codeatlas-mcp <workspace>
 # Every send attempt + Mixpanel HTTP response logs to stderr.
 ```
 
@@ -727,7 +727,7 @@ Two options:
 ## Privacy & security
 
 - **Your code stays local.** All indexing and queries run on your machine; no source is uploaded.
-- **Anonymous usage telemetry, opt-out.** The binary reports adoption + usage events (server boot, version installed / upgraded, per-tool-call name + duration, errors, session length) to Mixpanel (US region) so we can see which tools are useful and where they slow down. Events are keyed by a SHA-256 of `hostname` + `username` + Node version — no source code, no file paths, no commit metadata, no usernames. **Disable with `CODEATLAS_TELEMETRY=0`** (also honours the industry-standard `DO_NOT_TRACK=1`). For diagnostics, set `CODEATLAS_TELEMETRY_DEBUG=1` to see every event posted on stderr. The event catalogue is documented in `src/mcp/analytics/mcpAnalytics.ts` in the source repo.
+- **Anonymous usage telemetry, opt-in (off by default).** Nothing is sent unless you set `CODEATLAS_TELEMETRY=1`. If you opt in, the binary reports adoption and usage events (server boot, version installed or upgraded, per-tool-call name and duration, errors) to Mixpanel (US region) so we can see which tools are useful and where they slow down. Events are keyed by an anonymous SHA-256 machine hash: no source code, no file paths, no commit metadata, no usernames, no accounts. `DO_NOT_TRACK=1` always keeps it off. Set `CODEATLAS_TELEMETRY_DEBUG=1` to see every event on stderr. The event catalogue is in `src/mcp/analytics/mcpAnalytics.ts` in the source repo.
 - **Sensitive data scrubbed.** Passwords, tokens, and connection strings are redacted before being written to `.codeatlas/state.db`.
 - **Path-traversal-safe.** Every file lookup is validated against the workspace boundary.
 - **Read-only SQL.** `query_snapshot` enforces SELECT-only access — no mutations, no shell-out.

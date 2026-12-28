@@ -4,11 +4,14 @@ What CodeAtlas sends, when, and how to stop it.
 
 The short version: **your source code is never sent anywhere by CodeAtlas
 itself.** All parsing, graph building, and diagram rendering happen on your
-machine. The two ways code can leave are (1) AI features you configure with
-your own LLM provider, and (2) the PR watcher, which talks to GitHub. Both are
-off until you turn them on.
+machine. CodeAtlas has no accounts and no sign-in, and it sends no telemetry
+unless you turn telemetry on. The ways data can leave are (1) AI features you
+configure with your own LLM provider, (2) the PR watcher, which talks to GitHub,
+and (3) usage analytics and crash reports, if you opt in. All are off until you
+turn them on.
 
-Last updated: 2026-10-03, for extension 9.3.0.
+Last updated: 2026-12-29, for extension 9.4.0. Changes since 9.3.0: telemetry is
+opt-in (it was opt-out), and sign-in and every account identifier are gone.
 
 ## Verify this yourself
 
@@ -30,7 +33,8 @@ Marketplace, OpenVSX, and npm.
 
 ## Usage analytics (official builds)
 
-Sent to Mixpanel (US region) when telemetry is enabled.
+Sent to Mixpanel (US region) **only if you opt in** (see "Turning it on" below).
+Events carry an anonymous per-machine id, never a name, email or account id.
 
 **On every event:**
 
@@ -127,27 +131,32 @@ Graph state lives in `.codeatlas/` inside your workspace and never leaves your
 machine. Secret-shaped tokens in file content are redacted before being written
 to that store. Add `.codeatlas/` to `.gitignore` so it is not committed.
 
-## Turning it off
+## Turning it on (and off)
 
-Any one of these stops usage analytics and crash reporting:
+Telemetry is **off by default**. To help improve CodeAtlas, opt in with either:
+
+- VS Code setting `"codeatlas.telemetry.enabled": true` (extension), or
+- `export CODEATLAS_TELEMETRY=1` (the MCP server and standalone browser view).
+
+These always keep it off, even after you opt in:
 
 ```bash
-export CODEATLAS_TELEMETRY=0     # or: off, false, no
 export DO_NOT_TRACK=1            # honoured as the industry-standard signal
+export CODEATLAS_TELEMETRY=0     # or: off, false, no
 ```
 
-Or in VS Code settings: `"telemetry.telemetryLevel": "off"` — which CodeAtlas
-respects as a full opt-out.
+Also in VS Code: `"telemetry.telemetryLevel": "off"` keeps the extension's
+analytics and crash reporting off.
 
-Or build from source, which produces a bundle with no telemetry keys at all.
+Building from source produces a bundle with no telemetry keys at all.
 
-All three surfaces — extension usage analytics, MCP server analytics, and
-crash reporting — answer to the same predicate (`src/lib/telemetryOptOut.ts`),
-so any one of these settings silences all of them. That was not true before
-this release: the extension host previously honoured only the VS Code setting
-while the other two honoured the environment variables, which meant a user who
-set `DO_NOT_TRACK=1` was still sending usage events. Fixed as audit finding S9,
-with regression tests in `src/analytics/__tests__/mixpanelService.test.ts`.
+All surfaces (extension usage analytics, MCP server analytics, and crash
+reporting in the extension, the MCP server and the browser view) answer to the
+same predicate, `isTelemetryOff` in `src/lib/telemetryOptOut.ts`. The browser
+view starts crash reporting only after its host says you opted in. Tests:
+`src/lib/__tests__/telemetryOptOut.test.ts`,
+`src/analytics/__tests__/mixpanelService.test.ts`,
+`webview-ui/src/errors/__tests__/sentryBrowser.test.ts`.
 
 ## Questions
 

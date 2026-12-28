@@ -17,6 +17,7 @@ import * as os from 'os';
 import { detectClients } from './clientDetectors';
 import { setupMarkerPath } from './platformPaths';
 import { daemonIdFor, status as daemonStatus } from './daemonManager';
+import { isTelemetryOff } from '../../lib/telemetryOptOut';
 
 export async function runDoctor(): Promise<number> {
     const out: string[] = [];
@@ -33,14 +34,12 @@ export async function runDoctor(): Promise<number> {
     out.push('');
 
     // Telemetry default state
-    const telemetryOptOut = computeTelemetryOptOut();
+    // D-2 (2026-12-28): telemetry is opt-in. Report the real state through the
+    // same predicate the analytics and crash reporting use.
+    const telemetryOff = isTelemetryOff(process.env);
     out.push('Telemetry:');
-    out.push(`  Default state:   ${telemetryOptOut.disabledByEnv ? 'DISABLED' : 'ENABLED'}`);
-    if (telemetryOptOut.reasons.length > 0) {
-        out.push(`  Opt-out reasons: ${telemetryOptOut.reasons.join(', ')}`);
-    } else {
-        out.push(`  Opt-out reasons: (none — telemetry is on)`);
-    }
+    out.push(`  State:           ${telemetryOff ? 'OFF (default; nothing is sent)' : 'ON (opted in)'}`);
+    out.push(`  Why:             ${telemetryReason()}`);
     out.push(`  Debug mode:      ${process.env.CODEATLAS_TELEMETRY_DEBUG === '1' ? 'ON' : 'OFF (set CODEATLAS_TELEMETRY_DEBUG=1 to log every send)'}`);
     out.push('');
 
@@ -106,17 +105,12 @@ export async function runDoctor(): Promise<number> {
     return 0;
 }
 
-function computeTelemetryOptOut(): { disabledByEnv: boolean; reasons: string[] } {
-    const reasons: string[] = [];
-    const v = (process.env.CODEATLAS_TELEMETRY ?? '').toLowerCase().trim();
-    if (v === '0' || v === 'false' || v === 'off' || v === 'no') {
-        reasons.push(`CODEATLAS_TELEMETRY=${v}`);
-    }
+function telemetryReason(): string {
     const dnt = (process.env.DO_NOT_TRACK ?? '').toLowerCase().trim();
-    if (dnt === '1' || dnt === 'true' || dnt === 'yes') {
-        reasons.push(`DO_NOT_TRACK=${dnt}`);
-    }
-    return { disabledByEnv: reasons.length > 0, reasons };
+    if (dnt === '1' || dnt === 'true' || dnt === 'yes') return `DO_NOT_TRACK=${dnt} keeps it off`;
+    const v = (process.env.CODEATLAS_TELEMETRY ?? '').toLowerCase().trim();
+    if (v) return `CODEATLAS_TELEMETRY=${v}`;
+    return 'not opted in (set CODEATLAS_TELEMETRY=1 to opt in)';
 }
 
 function checkEntryPresent(configPath: string, isVscodeSettings: boolean): string {

@@ -72,7 +72,7 @@ import { diffGraphs } from './core/diff/graphDiff';
 import { getGithubRemote, fetchGitHubPr, ensureCommitAvailable, listGitHubPrs } from './core/git/githubReader';
 import { PrWatcher, createFileLedger, listOpenPrsGithub } from './core/review/prWatcher';
 import { reviewPrInClone } from './core/review/prCloneRunner';
-import { analytics } from './analytics/mixpanelService';
+import { analytics, telemetrySettingOptedIn } from './analytics/mixpanelService';
 import { FeatureFlagClient } from './core/config/featureFlags';
 import { WsBridge } from './server/wsBridge';
 import type { HandlerContext } from './handlers/handlerContext';
@@ -97,6 +97,7 @@ import { registerExplorerSearchCommands } from './handlers/explorerSearchCommand
 import { registerExportFileCommands } from './handlers/exportFileCommands';
 import { registerGitDiffCommands } from './handlers/gitDiffCommands';
 import { parseGraphId } from './core/graph/graphIdBuilder';
+import { isTelemetryOff } from './lib/telemetryOptOut';
 
 // Clerk publishable key — the frontend API host is derived from this automatically
 // URL of the hosted auth-page/index.html (deploy to GitHub Pages, Vercel, etc.)
@@ -437,13 +438,15 @@ function notifyBrowser(level: 'info' | 'warning' | 'error', message: string): vo
 
 export async function activate(context: vscode.ExtensionContext) {
     // Issue #724 — initialise Sentry FIRST so any crash during activation
-    // itself lands as a report. No-op when CODEATLAS_TELEMETRY=0 /
-    // DO_NOT_TRACK=1, when no DSN is provisioned, or when @sentry/node
-    // isn't installed yet. Identifies the workspace by anonymous device
-    // hash (same SHA-256 Mixpanel uses) — no PII.
+    // itself lands as a report. D-2 (2026-12-28): crash reporting is OPT-IN,
+    // like usage analytics: it starts only when the user turned on
+    // `codeatlas.telemetry.enabled` AND VS Code telemetry is on, and never with
+    // DO_NOT_TRACK=1 or without a provisioned DSN. Anonymous device hash only.
     try {
         const { initSentry } = await import('./errors/sentryNode');
-        initSentry('extension');
+        const optedIn = vscode.workspace.getConfiguration('codeatlas').get<boolean>('telemetry.enabled') === true
+            && vscode.env.isTelemetryEnabled !== false;
+        initSentry('extension', { optedIn });
     } catch { /* shim missing — should not happen */ }
 
     // Module-level context handle so routeDiagramToWelcome can find the
@@ -1980,6 +1983,8 @@ export async function activate(context: vscode.ExtensionContext) {
             flowGraphCount,
             sequenceGraphCount,
             initialized,
+            // D-2: opt-in. Tells the webview whether it may start crash reporting.
+            telemetryEnabled: vscode.env.isTelemetryEnabled !== false && !isTelemetryOff(process.env, telemetrySettingOptedIn()),
             hasGitRemote: !!gitRemoteInfo,
             gitHubConnected: !!gitHubToken,
             gitHubUser: gitHubUser ?? undefined,

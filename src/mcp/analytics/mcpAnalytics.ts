@@ -44,7 +44,7 @@ import * as fs from 'fs';
 import * as https from 'https';
 import * as os from 'os';
 import * as path from 'path';
-import { isTelemetryOptedOut } from '../../lib/telemetryOptOut';
+import { isTelemetryOff } from '../../lib/telemetryOptOut';
 
 // Mixpanel project token — build-time-injected via esbuild's `define`.
 // CI provisions `CODEATLAS_MIXPANEL_TOKEN` for official releases. There is
@@ -97,7 +97,8 @@ interface MixpanelEvent {
  * drift from the extension host's and Sentry's.
  */
 function isTelemetryDisabled(): boolean {
-    return isTelemetryOptedOut(process.env);
+    // D-2: opt-in. Off unless CODEATLAS_TELEMETRY=1 (and no DO_NOT_TRACK).
+    return isTelemetryOff(process.env);
 }
 
 /**
