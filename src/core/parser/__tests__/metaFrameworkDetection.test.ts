@@ -9,13 +9,16 @@ import { detectFrameworkApis } from '../frameworkDetector';
 
 // ─── Next.js App Router ──────────────────────────────────────────────────────
 
+// F18 (2026-12-28): routes are the URLs Next.js serves. `app/api/users/route.ts`
+// is served at /api/users, so the /api segment stays in the route (it used to be
+// stripped, which broke API Testing URLs and MCP lookups by real path).
 describe('Next.js App Router', () => {
     it('detects export async function GET', () => {
         const source = `export async function GET(request: Request) { return Response.json({}); }`;
         const apis = detectFrameworkApis(source, 'app/api/users/route.ts', 'typescript');
         const get = apis.find(a => a.method === 'GET');
         expect(get).toBeDefined();
-        expect(get!.route).toBe('/users');
+        expect(get!.route).toBe('/api/users');
     });
 
     it('detects POST in same route file', () => {
@@ -31,13 +34,13 @@ export async function POST(req: Request) { return Response.json({}); }
     it('detects dynamic route segments', () => {
         const source = `export async function GET() { return Response.json({}); }`;
         const apis = detectFrameworkApis(source, 'app/api/users/[id]/route.ts', 'typescript');
-        expect(apis[0].route).toBe('/users/[id]');
+        expect(apis[0].route).toBe('/api/users/[id]');
     });
 
     it('detects src/app/api prefix', () => {
         const source = `export async function DELETE() { return new Response(null); }`;
         const apis = detectFrameworkApis(source, 'src/app/api/posts/[id]/route.ts', 'typescript');
-        expect(apis[0].route).toBe('/posts/[id]');
+        expect(apis[0].route).toBe('/api/posts/[id]');
         expect(apis[0].method).toBe('DELETE');
     });
 
@@ -58,13 +61,13 @@ describe('Next.js Pages Router', () => {
         const apis = detectFrameworkApis(source, 'pages/api/auth/login.ts', 'typescript');
         const any = apis.find(a => a.method === 'ANY');
         expect(any).toBeDefined();
-        expect(any!.route).toBe('/auth/login');
+        expect(any!.route).toBe('/api/auth/login');
     });
 
     it('detects src/pages/api prefix', () => {
         const source = `export default async function handler(req, res) { res.json({}); }`;
         const apis = detectFrameworkApis(source, 'src/pages/api/health.ts', 'typescript');
-        expect(apis.find(a => a.route === '/health')).toBeDefined();
+        expect(apis.find(a => a.route === '/api/health')).toBeDefined();
     });
 });
 

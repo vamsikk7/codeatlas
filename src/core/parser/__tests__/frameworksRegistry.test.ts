@@ -331,7 +331,7 @@ describe('FrameworkRegistry', () => {
         const pat = mf!.patterns[0];
         const ctx = { filePath: 'src/app/api/users/route.ts', source: 'export async function GET() {}', language: 'typescript' as const };
         const m = /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s*\(/gi.exec(ctx.source)!;
-        expect(pat.extract(m, ctx)).toEqual({ method: 'GET', route: '/users', handlerName: 'GET' });
+        expect(pat.extract(m, ctx)).toEqual({ method: 'GET', route: '/api/users', handlerName: 'GET' });
     });
 
     it('Node HTTP plugin (PR-11) carries the Express/Koa/Fastify catch-all', async () => {

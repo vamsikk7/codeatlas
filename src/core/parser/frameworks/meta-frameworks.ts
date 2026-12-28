@@ -47,6 +47,15 @@
 import type { FrameworkPlugin } from './types';
 import { inferRouteFromFilePath } from '../frameworkDetector';
 
+/**
+ * F18 (2026-12-28): Next.js serves `pages/api/x.ts` and `app/api/x/route.ts` at
+ * /api/x. inferRouteFromFilePath strips the whole `pages/api/` prefix, so put the
+ * /api segment back and the route is the URL a client actually calls.
+ */
+function underApi(route: string): string {
+    return route === '/' ? '/api' : `/api${route}`;
+}
+
 export const metaFrameworksPlugin: FrameworkPlugin = {
     id: 'meta-frameworks',
     name: 'Meta-frameworks (Next.js / Nuxt / Remix / SvelteKit / tRPC)',
@@ -57,7 +66,7 @@ export const metaFrameworksPlugin: FrameworkPlugin = {
             callPattern: /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s*\(/gi,
             extract: (m, ctx) => {
                 const route = inferRouteFromFilePath(ctx.filePath, ['app/api/', 'src/app/api/']);
-                return route ? { method: m[1].toUpperCase(), route, handlerName: m[1] } : null;
+                return route ? { method: m[1].toUpperCase(), route: underApi(route), handlerName: m[1] } : null;
             },
         },
         // Next.js Pages Router: export default in pages/api/**
@@ -65,7 +74,7 @@ export const metaFrameworksPlugin: FrameworkPlugin = {
             callPattern: /export\s+default\s+(?:async\s+)?function\s+(\w+)/gi,
             extract: (m, ctx) => {
                 const route = inferRouteFromFilePath(ctx.filePath, ['pages/api/', 'src/pages/api/']);
-                return route ? { method: 'ANY', route, handlerName: m[1] } : null;
+                return route ? { method: 'ANY', route: underApi(route), handlerName: m[1] } : null;
             },
         },
         // #879 — cal.com-style method-dispatch wrapper:
