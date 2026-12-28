@@ -24,6 +24,7 @@ export class SnapshotWatcher {
     private polling = false;
     private listeners = new Set<SnapshotChangeListener>();
     private debounceTimer: NodeJS.Timeout | null = null;
+    private reconcileTimer: NodeJS.Timeout | null = null;
     constructor(private workspaceRoot: string) {
         this.dbPath = path.join(this.workspaceRoot, '.codeatlas', 'state.db');
     }
@@ -34,10 +35,23 @@ export class SnapshotWatcher {
             // fs.watchFile (polling) is more reliable on macOS than fs.watch
             // for tightly-coupled FSEvent semantics on small files. 100ms
             // polling interval is cheap and well below the debounce window.
+            // F13 (2026-12-28): watchFile takes its baseline stat asynchronously on
+            // libuv's thread pool. A write landing before that stat becomes part of
+            // the baseline and is never reported. Capture the baseline synchronously
+            // here and reconcile once with a synchronous stat after the first poll
+            // window; the debounce folds it into any event watchFile also raises.
+            const startMtime = fs.statSync(this.dbPath).mtimeMs;
             fs.watchFile(this.dbPath, { interval: 100, persistent: false }, (curr, prev) => {
                 if (curr.mtimeMs !== prev.mtimeMs) this.scheduleNotify();
             });
             this.polling = true;
+            this.reconcileTimer = setTimeout(() => {
+                this.reconcileTimer = null;
+                try {
+                    if (fs.statSync(this.dbPath).mtimeMs !== startMtime) this.scheduleNotify();
+                } catch { /* db removed — nothing to report */ }
+            }, 150);
+            this.reconcileTimer.unref?.();
             return true;
         } catch {
             return false;
@@ -46,6 +60,7 @@ export class SnapshotWatcher {
 
     stop(): void {
         if (this.polling) { fs.unwatchFile(this.dbPath); this.polling = false; }
+        if (this.reconcileTimer) { clearTimeout(this.reconcileTimer); this.reconcileTimer = null; }
         if (this.debounceTimer) { clearTimeout(this.debounceTimer); this.debounceTimer = null; }
         this.listeners.clear();
     }

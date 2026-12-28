@@ -68,6 +68,27 @@ describe('SnapshotWatcher', () => {
         w.stop();
     });
 
+    // F13 (2026-12-28): fs.watchFile takes its baseline stat on libuv's thread
+    // pool AFTER start(). Under load that stat ran after an immediate write, the
+    // baseline already held the new mtime, and the change was never reported (the
+    // suite failed intermittently; a real MCP session could miss an index write).
+    // Saturating the 4-thread pool reproduces the late baseline deterministically.
+    it('reports a change written before the poller took its baseline (busy thread pool)', async () => {
+        const crypto = await import('crypto');
+        const busy = Array.from({ length: 4 }, () => new Promise<void>((r) => crypto.pbkdf2('x', 'y', 400_000, 32, 'sha512', () => r())));
+        const w = new SnapshotWatcher(dir);
+        w.start();
+        const events: any[] = [];
+        w.subscribe((e) => events.push(e));
+        fs.writeFileSync(dbPath, 'written-while-pool-busy');
+        const later = Date.now() / 1000 + 5;
+        fs.utimesSync(dbPath, later, later);
+        await Promise.all(busy);
+        await waitUntil(() => events.length > 0, 3000);
+        expect(events.length).toBeGreaterThan(0);
+        w.stop();
+    });
+
     it('coalesces rapid changes into one event', async () => {
         const w = new SnapshotWatcher(dir);
         w.start();
