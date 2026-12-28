@@ -171,7 +171,6 @@ export function makeHarness(): HandlerHarness {
         microserviceTreeView: { reveal: vi.fn(() => Promise.resolve()) } as any,
         commentsProvider: { setComments: vi.fn(), refresh: vi.fn() } as any,
         llmNamingService: { configure: vi.fn(), isConfigured: false } as any,
-        clerkAuthPageUrl: 'https://example.test/auth',
         commitTimelineReplay: { play: vi.fn(), playFromDiffResult: vi.fn(), pause: vi.fn(), resume: vi.fn(), stop: vi.fn(), skipCommit: vi.fn(), nextStep: vi.fn(), prevStep: vi.fn(), playFocused: vi.fn(), isPlaying: false } as any,
         changeLog: { add: vi.fn(), getAll: vi.fn(() => []), clear: vi.fn() } as any,
         replayOrchestrator: { stop: vi.fn() } as any,

@@ -26,7 +26,6 @@
  * outbound network calls regardless of which event fired.
  */
 import * as vscode from 'vscode';
-import type { StoredSession } from '../auth/clerkAuthService';
 import { isTelemetryOptedOut } from '../lib/telemetryOptOut';
 
 // Build-time injected via esbuild's `define`. CI provisions
@@ -138,34 +137,8 @@ function insertId(): string {
 }
 
 export class MixpanelService {
-    private user: StoredSession | null = null;
     private context: vscode.ExtensionContext | null = null;
     private extensionVersion: string = '0.1.0';
-
-    setUser(user: StoredSession | null): void {
-        this.user = user;
-        // Identity merge (2026-08): make the signed-in Clerk user the primary
-        // Mixpanel distinct_id and stitch the anonymous per-machine device id
-        // into it via a `$identify` event. Without this, anonymous device
-        // events and signed-in user events stay separate Mixpanel profiles.
-        // Fire-and-forget, gated by the same telemetry preference as track().
-        if (!user?.userId) return;
-        if (isTelemetryOptedOut()) return;
-        if (typeof vscode.env.isTelemetryEnabled === 'boolean' && !vscode.env.isTelemetryEnabled) return;
-        const deviceId = vscode.env.machineId;
-        if (user.userId === deviceId) return; // already the same id — nothing to merge
-        this.send([{
-            event: '$identify',
-            properties: {
-                token: MIXPANEL_TOKEN,
-                distinct_id: user.userId,
-                $identified_id: user.userId,
-                $anon_id: deviceId,
-                $insert_id: insertId(),
-                time: Math.floor(Date.now() / 1000),
-            },
-        }]).catch(() => { /* fire-and-forget — analytics must never surface errors */ });
-    }
 
     /**
      * Wire up the lifecycle context. Call once from extension `activate()`
@@ -241,14 +214,12 @@ export class MixpanelService {
         if (isTelemetryOptedOut()) {
             return;
         }
-        const user = this.user;
         const editorCtx = detectEditorContext();
         const deviceId = vscode.env.machineId;
-        // Mixpanel's primary identifier is `distinct_id`. Convention: use
-        // the signed-in user id when available, fall back to the anonymous
-        // device id so anonymous and signed-in events from the same
-        // machine can be joined later via `$identify`.
-        const distinctId = user?.userId ?? deviceId;
+        // Mixpanel's primary identifier is `distinct_id`: the anonymous
+        // per-machine id. There are no accounts (D-1), so events never carry a
+        // user id, email or name.
+        const distinctId = deviceId;
 
         // Flat properties object — Mixpanel doesn't have a separate
         // `event_properties` / `user_properties` split like Amplitude
@@ -267,25 +238,6 @@ export class MixpanelService {
             ...editorCtx,
             ...properties,
         };
-
-        // Carry `$user_id` alongside `$device_id` on identified events so the
-        // anonymous↔user stitch works under Mixpanel's *Simplified* ID Merge
-        // (which ignores the `$identify` event we also send for Original merge).
-        // Harmless under Original merge — it's just an extra property there.
-        if (user?.userId) {
-            props.$user_id = user.userId;
-        }
-
-        if (user) {
-            // Profile-style fields. We send them inline on each event
-            // (rather than via /engage $set) so the funnel can segment
-            // by them without depending on whether a /engage call has
-            // landed yet. This matches the Amplitude `user_properties`
-            // behaviour we relied on previously.
-            props.email = user.email;
-            if (user.firstName) props.first_name = user.firstName;
-            if (user.lastName) props.last_name = user.lastName;
-        }
 
         this.send([{ event: eventType, properties: props }]).catch(() => {
             // Fire-and-forget — never surface errors to the user

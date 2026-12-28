@@ -37,7 +37,6 @@ const {
     compareSemver,
     truncate,
     LAST_VERSION_FILE,
-    readExtensionUserId,
 } = _testInternals;
 
 const baseCtx: McpAnalyticsContext = {
@@ -146,39 +145,6 @@ describe('mcpAnalytics — device id', () => {
         const a = computeDeviceId();
         const b = computeDeviceId();
         expect(a).toBe(b);
-    });
-});
-
-describe('mcpAnalytics — identity stitch (~/.codeatlas/session.json)', () => {
-    it('reads the Clerk userId when the standalone is signed in (→ stitches to that profile)', () => {
-        const home = tempHome();
-        fs.mkdirSync(path.join(home, '.codeatlas'), { recursive: true });
-        fs.writeFileSync(path.join(home, '.codeatlas', 'session.json'), JSON.stringify({ userId: 'user_stitch_1', token: 't', email: 'a@b.co' }));
-        try {
-            expect(readExtensionUserId(home)).toBe('user_stitch_1');
-        } finally {
-            fs.rmSync(home, { recursive: true, force: true });
-        }
-    });
-
-    it('returns undefined (→ anonymous device id) when no session file exists', () => {
-        const home = tempHome();
-        try {
-            expect(readExtensionUserId(home)).toBeUndefined();
-        } finally {
-            fs.rmSync(home, { recursive: true, force: true });
-        }
-    });
-
-    it('ignores a malformed or userId-less session file', () => {
-        const home = tempHome();
-        fs.mkdirSync(path.join(home, '.codeatlas'), { recursive: true });
-        fs.writeFileSync(path.join(home, '.codeatlas', 'session.json'), '{ not valid json');
-        try {
-            expect(readExtensionUserId(home)).toBeUndefined();
-        } finally {
-            fs.rmSync(home, { recursive: true, force: true });
-        }
     });
 });
 

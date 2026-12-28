@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 function makeWsInfo(overrides: Partial<WorkspaceInfo> = {}): WorkspaceInfo {
-    return { name: 'test', fileCount: 0, apiCount: 0, serviceCount: 0, clusterCount: 0, initialized: false, isAuthenticated: true, hasGitRemote: false, gitHubConnected: false, ...overrides };
+    return { name: 'test', fileCount: 0, apiCount: 0, serviceCount: 0, clusterCount: 0, initialized: false, hasGitRemote: false, gitHubConnected: false, ...overrides };
 }
 
 function sendWorkspaceInfo(info: Partial<WorkspaceInfo>) {
@@ -823,16 +823,15 @@ describe('HomePage', () => {
 
     // ── No account (fully local, ops D-1, 2026-12-28) ──
     // CodeAtlas needs no sign-in. The browser view never dims cards, never
-    // prompts for an account, and shows no account chip, whatever the
-    // (legacy) isAuthenticated field says.
+    // prompts for an account, and shows no account chip.
     describe('no account required (browser mode)', () => {
         it('diagram cards are enabled with no account', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: false })} />);
+            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true })} />);
             expect((screen.getByText('System Design').closest('button') as HTMLButtonElement)?.disabled, 'diagram card enabled').toBeFalsy();
         });
 
         it('shows no sign-in button, gate banner or account chip', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: false })} />);
+            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true })} />);
             expect(screen.queryByTestId('ca-home-auth-gate')).toBeNull();
             expect(screen.queryByTestId('ca-home-signin-btn')).toBeNull();
             expect(screen.queryByTestId('ca-home-signout-btn')).toBeNull();

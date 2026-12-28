@@ -237,45 +237,16 @@ describe('MixpanelService — Mixpanel HTTP envelope', () => {
         expect(p.is_open_vsx).toBe(false);
     });
 
-    it('signed-in user_id becomes distinct_id; anonymous distinct_id falls back to $device_id', async () => {
-        // Anonymous baseline first.
-        const anon = new MixpanelService();
-        anon.track('anon_check');
-        await new Promise((r) => setImmediate(r));
-        const anonProps = JSON.parse(captured!.init.body)[0].properties;
-        expect(anonProps.distinct_id).toBe(anonProps.$device_id);
-
-        // Now sign in — setUser must emit a `$identify` merge (device → user).
-        captures.length = 0;
-        const signedIn = new MixpanelService();
-        signedIn.setUser({
-            userId: 'user-42',
-            email: 'test@example.com',
-            firstName: 'Test',
-        } as any);
-        signedIn.track('signed_in_check');
-        await new Promise((r) => setImmediate(r));
-
-        const events = captures.map((c) => JSON.parse(c.init.body)[0]);
-        // Identity merge: the anonymous device id is stitched into the Clerk user id.
-        const identify = events.find((e) => e.event === '$identify');
-        expect(identify, 'setUser should emit a $identify merge').toBeTruthy();
-        expect(identify.properties.$identified_id).toBe('user-42');
-        expect(identify.properties.$anon_id).toBe('test-machine');
-
-        // Subsequent events use the user id as the primary distinct_id, device retained.
-        const tracked = events.find((e) => e.event === 'signed_in_check');
-        expect(tracked.properties.distinct_id).toBe('user-42');
-        expect(tracked.properties.$device_id).toBe('test-machine');
-        expect(tracked.properties.email).toBe('test@example.com');
-        expect(tracked.properties.first_name).toBe('Test');
-    });
-
-    it('signed-out setUser(null) does NOT emit a $identify event', async () => {
+    // D-1 (2026-12-28): no accounts. distinct_id is always the anonymous device
+    // id, and events never carry a user id, email or name.
+    it('distinct_id is the anonymous device id and no identity fields are sent', async () => {
         const svc = new MixpanelService();
-        svc.setUser(null);
+        svc.track('anon_check');
         await new Promise((r) => setImmediate(r));
-        expect(captures.some((c) => JSON.parse(c.init.body)[0].event === '$identify')).toBe(false);
+        const props = JSON.parse(captured!.init.body)[0].properties;
+        expect(props.distinct_id).toBe(props.$device_id);
+        for (const k of ['$user_id', 'email', 'first_name', 'last_name']) expect(props).not.toHaveProperty(k);
+        expect('setUser' in svc).toBe(false);
     });
 
     it('session lifecycle was moved off the editor — heartbeat/session methods are gone', () => {
@@ -347,11 +318,4 @@ describe('MixpanelService — environment opt-out (audit S9)', () => {
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 
-    it('suppresses the $identify stitch too, not only track()', async () => {
-        process.env.DO_NOT_TRACK = '1';
-        const svc = new MixpanelService('9.9.9');
-        svc.setUser({ userId: 'u1', email: 'a@b.c', token: 't', verifiedAt: 0 } as never);
-        await new Promise((r) => setTimeout(r, 20));
-        expect(fetchSpy).not.toHaveBeenCalled();
-    });
 });

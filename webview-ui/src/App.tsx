@@ -364,11 +364,6 @@ export interface WorkspaceInfo {
     flowGraphCount?: number;
     sequenceGraphCount?: number;
     initialized: boolean;
-    isAuthenticated: boolean;
-    userEmail?: string;
-    userId?: string;
-    userFirstName?: string;
-    userLastName?: string;
     hasGitRemote: boolean;
     gitHubConnected: boolean;
     gitHubUser?: { login: string; avatar_url: string; html_url: string };

@@ -404,8 +404,7 @@ export class PanelManager {
     style-src ${webview.cspSource} 'unsafe-inline' https:;
     img-src ${webview.cspSource} data: https:;
     font-src ${webview.cspSource} https:;
-    connect-src ${webview.cspSource} https://*.accounts.dev https://js.clerk.com https://clerk.shared.lcl.dev wss://*.accounts.dev;
-    frame-src https://*.accounts.dev;
+    connect-src ${webview.cspSource};
     worker-src blob:;
   ">
   <title>CodeAtlas - ${mode}</title>

@@ -1,8 +1,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { randomUUID } from 'crypto';
-import { workspaceAuthFields } from './lib/browserAuthGate';
 import { SnapshotStore } from './core/storage/snapshotStore';
 import { AggregatorStore } from './core/storage/aggregatorStore';
 import { RepoStoreRegistry } from './core/storage/repoStoreRegistry';
@@ -43,7 +41,6 @@ import { MicroserviceExplorerProvider, ServiceTreeItem } from './views/microserv
 import { PanelManager } from './views/webview/panelManager';
 import { WelcomeProvider } from './views/welcomeProvider';
 import { openWelcomeWebview, setBrowserPort } from './views/welcomeWebview';
-import { ClerkAuthService } from './auth/clerkAuthService';
 import { buildFileGraph } from './core/graph/fileGraphBuilder';
 import { buildFlowGraph, buildFlowGraphFromNode, buildFlowGraphFromBody } from './core/graph/flowGraphBuilder';
 import { findAnonymousRouteBody } from './core/parser/anonRouteFinder';
@@ -76,7 +73,6 @@ import { getGithubRemote, fetchGitHubPr, ensureCommitAvailable, listGitHubPrs } 
 import { PrWatcher, createFileLedger, listOpenPrsGithub } from './core/review/prWatcher';
 import { reviewPrInClone } from './core/review/prCloneRunner';
 import { analytics } from './analytics/mixpanelService';
-import { shouldRemindOpenSource } from './lib/ossReminder';
 import { FeatureFlagClient } from './core/config/featureFlags';
 import { WsBridge } from './server/wsBridge';
 import type { HandlerContext } from './handlers/handlerContext';
@@ -103,9 +99,7 @@ import { registerGitDiffCommands } from './handlers/gitDiffCommands';
 import { parseGraphId } from './core/graph/graphIdBuilder';
 
 // Clerk publishable key — the frontend API host is derived from this automatically
-const CLERK_PUBLISHABLE_KEY = 'pk_live_Y2xlcmsuY29kZWF0bGFzLmxpdmUk';
 // URL of the hosted auth-page/index.html (deploy to GitHub Pages, Vercel, etc.)
-const CLERK_AUTH_PAGE_URL = 'https://www.codeatlas.live/auth';
 // Feature-flag JSON endpoint. ADR-023 / Issue 370 — fail-open: when this URL
 // is unreachable or returns malformed JSON, every flag returns `true` and
 // the product behaves as if no flag is set. The endpoint is provisioned
@@ -237,12 +231,6 @@ let featureTreeView: vscode.TreeView<FeatureTreeItem>;
 let microserviceTreeView: vscode.TreeView<ServiceTreeItem>;
 let apiTreeView: vscode.TreeView<ApiTreeItem>;
 let sourceNavigator: SourceNavigator;
-let authService: ClerkAuthService;
-// Single periodic auth-expiry timer (never stacked across logins) + a
-// once-per-expiry guard so the "session expired" prompt fires at most once.
-let authExpiryTimer: ReturnType<typeof setInterval> | undefined;
-let authExpiryNotified = false;
-let authExpiryDisposeRegistered = false;
 let welcomeProvider: WelcomeProvider;
 // Issue 101: Track previous resources for disposal on reload
 let previousSyncOrchestrator: SyncOrchestrator | undefined;
@@ -1286,24 +1274,14 @@ export async function activate(context: vscode.ExtensionContext) {
     // (3.3.3). The service is kept around because if a stored session exists
     // (legacy users) it still binds analytics to their account; new users
     // never see auth at all.
-    authService = new ClerkAuthService(context, CLERK_PUBLISHABLE_KEY);
-    authService.setLogger((msg) => outputChannel.appendLine(msg));
-
     await vscode.commands.executeCommand('setContext', 'codeatlas:authenticated', true);
     void loadStateAfterAuth();
-    authService.checkAuth().then((isAuth) => {
-        if (isAuth) {
-            analytics.setUser(authService.getUser());
-            analytics.track('signed_in', { source: 'restored_session' });
-            startPeriodicAuthCheck(context);
-        }
-    });
 
     // Initialize panel manager
     panelManager = new PanelManager(context.extensionUri);
 
-    // Register URI handler — receives {scheme}://{publisher}.{extName}/auth?token=...
-    // after user signs in on the hosted auth page in the system browser.
+    // Register URI handler — {scheme}://{publisher}.{extName}/connect-github and
+    // /open-source deep links from the localhost browser view.
     context.subscriptions.push(
         vscode.window.registerUriHandler({
             async handleUri(uri: vscode.Uri) {
@@ -1352,37 +1330,6 @@ export async function activate(context: vscode.ExtensionContext) {
                     }
                     return;
                 }
-                if (uri.path === '/oss-interest-registered') {
-                    // The dashboard deep-links here after the user registers
-                    // open-source interest, so the editor stops the daily reminder.
-                    void extensionContext?.globalState.update('codeatlas.ossInterestRegistered', true);
-                    analytics.track('oss_reminder_completed', { source: 'deep_link' });
-                    void vscode.window.showInformationMessage('Thanks — your open-source interest is registered.');
-                    return;
-                }
-                if (uri.path !== '/auth') return;
-                const params = new URLSearchParams(uri.query);
-                const token = params.get('token');
-                const userId = params.get('userId');
-                const email = params.get('email');
-                const firstName = params.get('firstName') ?? undefined;
-                const lastName = params.get('lastName') ?? undefined;
-                const callbackState = params.get('state');
-                if (!token || !userId || !email) {
-                    analytics.track('auth_callback_invalid', { has_token: !!token, has_user_id: !!userId, has_email: !!email });
-                    vscode.window.showErrorMessage('CodeAtlas: Invalid auth response — missing required fields.');
-                    return;
-                }
-                // Issue 371 / ADR-021: verify the CSRF state matches what we
-                // stashed at signin_started. Mismatch → abort. Stale (>10min)
-                // → abort and clear. Single-use: clear after successful match.
-                if (!verifyAndConsumeAuthState(context, callbackState)) {
-                    analytics.track('auth_callback_state_mismatch', { has_state: !!callbackState });
-                    vscode.window.showErrorMessage('CodeAtlas: Auth response failed verification. Please sign in again.');
-                    return;
-                }
-                analytics.track('auth_callback_received', { source: 'uri_handler' });
-                await handleLogin(token, userId, email, firstName, lastName, context);
             },
         })
     );
@@ -2033,14 +1980,6 @@ export async function activate(context: vscode.ExtensionContext) {
             flowGraphCount,
             sequenceGraphCount,
             initialized,
-            // Single source of truth for the browser view's auth state: the
-            // presence of a stored Clerk session — the SAME value the diagram
-            // gate reads (authService.getUser()). Previously this sent a
-            // module-level flag hardcoded `true` at activation (a 3.3.3
-            // "auth removed" leftover), so the browser view reported signed-in
-            // (chip + enabled cards, no gate banner) while the server gate
-            // treated the client as signed-out and blocked every diagram.
-            ...workspaceAuthFields(authService.getUser()),
             hasGitRemote: !!gitRemoteInfo,
             gitHubConnected: !!gitHubToken,
             gitHubUser: gitHubUser ?? undefined,
@@ -2168,18 +2107,6 @@ export async function activate(context: vscode.ExtensionContext) {
             return null;
         },
         log: (msg) => outputChannel.appendLine(msg),
-        onAuthCallback: async ({ token, userId, email, firstName, lastName }) => {
-            // Browser-mode sign-in: marketing site posted the Clerk token to
-            // /auth/callback. handleLogin verifies + stores the session;
-            // returning true makes the bridge 302 the browser tab to `/`.
-            analytics.track('auth_callback_received', { source: 'browser_callback' });
-            try {
-                return await handleLogin(token, userId, email, firstName, lastName, context);
-            } catch (err: any) {
-                outputChannel.appendLine(`[WsBridge] auth callback error: ${err?.message ?? err}`);
-                return false;
-            }
-        },
     });
     const wsBridgeReady = wsBridge.start().then((port) => {
         setBrowserPort(port);
@@ -2534,7 +2461,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
         // LLM
         llmNamingService,
-        clerkAuthPageUrl: CLERK_AUTH_PAGE_URL,
 
         // #851 — PR watcher (see ADR-045)
         prWatcher: () => extensionPrWatcher ?? undefined,
@@ -4586,22 +4512,6 @@ export async function activate(context: vscode.ExtensionContext) {
             notifyBrowser('info', `Auto-update ${newState}.`);
         }),
 
-        // Sign out — invoked by the browser view's chip (runCommand
-        // 'codeatlas.logout') and the auth-status tree item. Clears the stored
-        // session, unbinds the analytics profile, stops the expiry timer, and
-        // refreshes any open browser tabs so the chip flips back to "Sign in".
-        // Features stay available while signed-out.
-        vscode.commands.registerCommand('codeatlas.logout', () => {
-            authService.clearSession();
-            authExpiryNotified = true; // explicit sign-out — suppress the "session expired" prompt
-            if (authExpiryTimer) { clearInterval(authExpiryTimer); authExpiryTimer = undefined; }
-            void vscode.commands.executeCommand('setContext', 'codeatlas:authenticated', false);
-            analytics.track('signed_out', { source: 'user' });
-            analytics.setUser(null);
-            broadcastWorkspaceInfo();
-            void vscode.window.showInformationMessage('CodeAtlas: signed out.');
-        }),
-
         // Issue #358 Row 7a (2026-06-07): the seven timeline / live
         // replay command registrations moved to
         // `src/handlers/replayCommands.ts`. Mechanical extraction —
@@ -4841,15 +4751,6 @@ export async function activate(context: vscode.ExtensionContext) {
             }
         }),
 
-        vscode.window.onDidChangeWindowState(async (state) => {
-            if (state.focused && authService.getUser()) {
-                // Refresh the stored token in the background; expiry no longer
-                // gates features, but we want analytics user-binding to stay
-                // accurate while the user remains signed in.
-                const ok = await authService.checkAuth();
-                if (!ok) triggerAuthExpiry();
-            }
-        }, undefined, context.subscriptions),
     );
 
     // Restore saved theme (if user previously switched to light)
@@ -4860,59 +4761,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
 }
 
-
-/**
- * Verify a callback's `state` parameter matches what we stashed at
- * signin_started, then clear it (single-use). Returns true when the
- * round-trip is valid.
- *
- * - Missing stash → reject (no signin was initiated).
- * - Stale stash (>10 min) → reject + clear.
- * - Mismatched state → reject (clears anyway to invalidate replays).
- * - Match → clear and return true.
- */
-function verifyAndConsumeAuthState(
-    context: vscode.ExtensionContext,
-    callbackState: string | null,
-): boolean {
-    const stored = context.globalState.get<{ token: string; expiresAt: number }>('codeatlas.authState');
-    if (!stored) return false;
-    // Always consume — single-use semantics, even on failure to invalidate replay attempts.
-    void context.globalState.update('codeatlas.authState', undefined);
-    if (Date.now() > stored.expiresAt) return false;
-    if (!callbackState || stored.token !== callbackState) return false;
-    return true;
-}
-
-/**
- * Called by the URI handler (editor flow) and the WS bridge `/auth/callback`
- * route (browser flow) after the user completes sign-in on codeatlas.live.
- * Returns `true` when the session was successfully established.
- */
-async function handleLogin(
-    token: string,
-    userId: string,
-    email: string,
-    firstName: string | undefined,
-    lastName: string | undefined,
-    context: vscode.ExtensionContext,
-): Promise<boolean> {
-    const verifyErr = await authService.verifyToken(token);
-    if (verifyErr !== null) {
-        analytics.track('signin_failed', { reason: String(verifyErr).slice(0, 100) });
-        analytics.notification('signin_failed', 'error', { reason: String(verifyErr).slice(0, 100) });
-        vscode.window.showErrorMessage(`CodeAtlas: Login failed — ${verifyErr}. Please try again.`);
-        return false;
-    }
-    authService.storeSession(token, userId, email, firstName, lastName);
-    authExpiryNotified = false; // re-arm the expiry prompt for this new session
-    await vscode.commands.executeCommand('setContext', 'codeatlas:authenticated', true);
-    analytics.setUser(authService.getUser());
-    analytics.track('signed_in', { source: 'fresh_login', email });
-    void loadStateAfterAuth();
-    startPeriodicAuthCheck(context);
-    return true;
-}
 
 /**
  * Load snapshotStore state and wire up views after authentication is confirmed.
@@ -4935,8 +4783,6 @@ async function loadStateAfterAuth(): Promise<void> {
     if (loadedGraphCount > 0) {
         maybeNudgeOpenInBrowser(loadedGraphCount, 'autoload');
     }
-    // Open-source-interest reminder on the autoload path (once/day, editor-only).
-    maybeRemindOpenSourceInterest('autoload');
 
     // Bug 7 (live drift on reload): the persisted working snapshot may be
     // stale relative to disk if the user edited files while the extension
@@ -5065,43 +4911,6 @@ function maybeNudgeOpenInBrowser(graphCount: number, source: string): void {
     });
 }
 
-/**
- * Once-per-day reminder to register interest in open-sourcing the CodeAtlas
- * visual engine. EDITOR-ONLY — this file's `activate()` never runs in the
- * standalone `@codeatlas/mcp` server. Shown to anyone not-yet-registered
- * (signed-out included, per product decision); the "Register interest" action
- * opens the dashboard, which deep-links back to `/oss-interest-registered` on
- * success so we stop reminding. Reuses the 24h throttle pattern above.
- */
-function maybeRemindOpenSourceInterest(source: string): void {
-    if (!extensionContext) return;
-    const optOut = vscode.workspace.getConfiguration('codeatlas').get<boolean>('remindOpenSourceInterest') === false;
-    const registered = extensionContext.globalState.get<boolean>('codeatlas.ossInterestRegistered', false);
-    const lastShownMs = extensionContext.globalState.get<number>('codeatlas.lastOpenSourceReminder', 0);
-    if (!shouldRemindOpenSource({ now: Date.now(), lastShownMs, registered, optOut })) return;
-    void extensionContext.globalState.update('codeatlas.lastOpenSourceReminder', Date.now());
-    analytics.track('oss_reminder_shown', { source });
-    vscode.window.showInformationMessage(
-        'CodeAtlas is weighing whether to open-source its visual engine — register your interest to help shape it.',
-        'Register interest', "Don't remind me"
-    ).then((choice) => {
-        if (choice === 'Register interest') {
-            analytics.track('oss_reminder_clicked', { source });
-            // Open the dashboard home (the popup lives there) carrying return
-            // params so the dashboard can deep-link back on successful register.
-            const ext = extensionContext!.extension.id;
-            const scheme = vscode.env.uriScheme;
-            const url = `https://www.codeatlas.live/?source=${encodeURIComponent(ext)}&scheme=${encodeURIComponent(scheme)}#oss-interest`;
-            void vscode.env.openExternal(vscode.Uri.parse(url));
-        } else {
-            analytics.track('oss_reminder_dismissed', { source, choice: choice ?? 'dismissed' });
-            if (choice === "Don't remind me") {
-                void extensionContext!.globalState.update('codeatlas.ossInterestRegistered', true);
-            }
-        }
-    });
-}
-
 /** Trigger #6 — fire on the first file save in a given session, then never again. */
 function maybeNudgeFirstSave(): void {
     if (nudgeState.firstSaveNudgedThisSession) return;
@@ -5168,9 +4977,6 @@ function startBrowserNudgeTriggers(context: vscode.ExtensionContext): void {
     const sixHoursMs = 6 * 60 * 60 * 1000;
     periodicNudgeTimer = setInterval(() => {
         maybeNudgeOpenInBrowser(currentWorkingGraphCount(), 'periodic-6h');
-        // Open-source-interest reminder rides the same timer; its own 24h
-        // throttle keeps it to at most once per day.
-        maybeRemindOpenSourceInterest('periodic-6h');
     }, sixHoursMs);
     context.subscriptions.push({
         dispose: () => {
@@ -5206,73 +5012,6 @@ function startBrowserNudgeTriggers(context: vscode.ExtensionContext): void {
             nudgeState.lastFocusedAt = Date.now();
         }),
     );
-}
-
-function startPeriodicAuthCheck(context: vscode.ExtensionContext): void {
-    // Re-arm a SINGLE timer — handleLogin calls this on every fresh sign-in, so
-    // clear any prior one first to avoid stacking intervals (each of which would
-    // otherwise fire its own expiry prompt).
-    if (authExpiryTimer) clearInterval(authExpiryTimer);
-    authExpiryTimer = authService.startPeriodicCheck(() => triggerAuthExpiry());
-    if (!authExpiryDisposeRegistered) {
-        context.subscriptions.push({ dispose: () => { if (authExpiryTimer) clearInterval(authExpiryTimer); } });
-        authExpiryDisposeRegistered = true;
-    }
-}
-
-/**
- * Called when a periodic or focus re-check finds the token has expired. Features
- * stay available — we unbind the user's profile from analytics and offer a
- * one-click re-login. Fires AT MOST ONCE per expiry: once the session is cleared
- * `checkAuth()` returns false forever, so without the guard + timer-stop below
- * the periodic check would re-prompt every interval, and the focus handler could
- * double-fire alongside the timer.
- */
-function triggerAuthExpiry(): void {
-    if (authExpiryNotified) return;
-    authExpiryNotified = true;
-    if (authExpiryTimer) { clearInterval(authExpiryTimer); authExpiryTimer = undefined; }
-    authService.clearSession();
-    analytics.track('session_expired');
-    analytics.setUser(null);
-    // Update any open browser tabs so the sign-in chip reappears.
-    broadcastWorkspaceInfo();
-    void vscode.window.showInformationMessage(
-        'CodeAtlas: your session expired. Sign in again to sync your account.',
-        'Sign in'
-    ).then((choice) => {
-        analytics.notificationActionClicked('session_expired', choice ?? 'dismissed');
-        if (choice === 'Sign in') startSignInFlow('session-expired');
-    });
-}
-
-/**
- * Start the Clerk sign-in flow from the editor: open the dashboard `/auth`
- * bridge in the browser. On success the dashboard redirects to the local WS
- * bridge `/auth/callback` (browser tab) or the editor deep-link, both of which
- * land in `handleLogin`. Re-surfaced (3.3.x removed the sidebar sign-in) so the
- * user can (re)authenticate + see their account details.
- */
-function startSignInFlow(source: string): void {
-    analytics.track('sign_in_started', { source });
-    const scheme = vscode.env.uriScheme;
-    const ext = extensionContext?.extension.id ?? 'codeatlaslive.codeatlas-live';
-    const port = wsBridge?.getPort?.();
-    const params = new URLSearchParams({ source: ext, scheme });
-    if (port) params.set('port', String(port)); // browser-mode callback to the WS bridge
-    // Issue 371 / ADR-021: stash a single-use CSRF nonce and pass it as `state`.
-    // The dashboard echoes it back on the editor-mode deep-link, and the `/auth`
-    // URI handler verifies it via verifyAndConsumeAuthState. (Browser-mode goes
-    // through /auth/callback which does its own token verify and ignores state.)
-    if (extensionContext) {
-        const nonce = randomUUID();
-        void extensionContext.globalState.update('codeatlas.authState', {
-            token: nonce,
-            expiresAt: Date.now() + 10 * 60 * 1000, // 10 min
-        });
-        params.set('state', nonce);
-    }
-    void vscode.env.openExternal(vscode.Uri.parse(`${CLERK_AUTH_PAGE_URL}?${params.toString()}`));
 }
 
 function refreshViews(): void {

@@ -61,7 +61,6 @@ const ERROR_MSG_MAX_LEN = 500;         // truncate error messages so we don't
 const STATE_DIR = path.join(os.homedir(), '.config', 'codeatlas');
 const INSTALL_ID_FILE = path.join(STATE_DIR, 'mcp_install_id');
 const LAST_VERSION_FILE = path.join(STATE_DIR, 'mcp_last_version');
-const EXTENSION_USER_ID_FILE = path.join(STATE_DIR, 'extension_user_id');
 
 /**
  * Mixpanel `/track` event shape. Mixpanel uses a single flat
@@ -114,37 +113,6 @@ function computeDeviceId(): string {
         process.version,
     ].join('|');
     return crypto.createHash('sha256').update(seed).digest('hex').slice(0, 32);
-}
-
-/**
- * If the VS Code extension persisted a `user_id` (e.g. after the user
- * signed into Clerk in the extension), pick it up so MCP events stitch
- * with extension events. Best-effort — fails closed to anonymous.
- */
-function readExtensionUserId(homeDir: string = os.homedir()): string | undefined {
-    // Primary: the standalone Clerk session (`~/.codeatlas/session.json`, written
-    // by StandaloneClerkAuth) — so MCP events stitch onto the signed-in user's
-    // Mixpanel profile, the same identity the extension + dashboard merge to.
-    // (The legacy `extension_user_id` flag file below was never written by any
-    // code path — the extension keeps its session in VS Code globalState — so it
-    // always fell through to anonymous. Kept only as a defensive fallback.)
-    // `homeDir` is injectable for tests (the module captures os.homedir() at load
-    // for other constants, so it can't be spied post-import).
-    try {
-        const sessionFile = path.join(homeDir, '.codeatlas', 'session.json');
-        if (fs.existsSync(sessionFile)) {
-            const parsed = JSON.parse(fs.readFileSync(sessionFile, 'utf-8'));
-            const uid = parsed?.userId;
-            if (typeof uid === 'string' && uid.length > 0 && uid.length < 200) return uid;
-        }
-    } catch { /* fall through to legacy flag file */ }
-    try {
-        if (!fs.existsSync(EXTENSION_USER_ID_FILE)) return undefined;
-        const raw = fs.readFileSync(EXTENSION_USER_ID_FILE, 'utf-8').trim();
-        return raw.length > 0 && raw.length < 200 ? raw : undefined;
-    } catch {
-        return undefined;
-    }
 }
 
 /**
@@ -217,7 +185,6 @@ export interface McpAnalyticsContext {
 export class McpAnalytics {
     private readonly disabled: boolean;
     private readonly deviceId: string;
-    private readonly userId: string | undefined;
     private readonly sessionId: number;
     private readonly installId: string;
     private readonly isFirstRun: boolean;
@@ -235,7 +202,6 @@ export class McpAnalytics {
         this.disabled = isTelemetryDisabled();
         this.ctx = ctx;
         this.deviceId = computeDeviceId();
-        this.userId = readExtensionUserId();
         this.sessionId = Date.now();
         const stamp = detectAndStampInstall(this.deviceId);
         this.installId = stamp.installId;
@@ -299,15 +265,14 @@ export class McpAnalytics {
         try {
             // Mixpanel uses one flat `properties` object. Profile-style
             // fields (`event_source`, `mcp_server_version`, …) are inlined
-            // so segments work without a separate `/engage` call. The
-            // extension's `userId` (when present) becomes `distinct_id`;
-            // anonymous boots fall back to the device hash so retention
-            // curves still work.
+            // so segments work without a separate `/engage` call. There are
+            // no accounts (D-1): `distinct_id` is always the anonymous device
+            // hash, which keeps retention curves working.
             const event: MixpanelEvent = {
                 event: eventType,
                 properties: {
                     token: MIXPANEL_TOKEN,
-                    distinct_id: this.userId ?? this.deviceId,
+                    distinct_id: this.deviceId,
                     $device_id: this.deviceId,
                     $insert_id: crypto.randomBytes(12).toString('hex'),
                     time: Math.floor(Date.now() / 1000),
@@ -515,5 +480,4 @@ export const _testInternals = {
     compareSemver,
     truncate,
     LAST_VERSION_FILE,
-    readExtensionUserId,
 };

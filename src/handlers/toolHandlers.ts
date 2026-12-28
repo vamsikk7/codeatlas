@@ -698,26 +698,6 @@ export function registerToolHandlers(
                     });
                     return;
                 }
-                if (message.command === 'codeatlas.login') {
-                    // Browser-mode sign-in: include the WS bridge port so the
-                    // marketing site redirects back to the user's local CodeAtlas
-                    // tab (http://localhost:<port>/auth/callback) instead of
-                    // deep-linking into the editor.
-                    const port = ctx.wsBridge.getPort();
-                    const params = new URLSearchParams({
-                        source: ctx.context!.extension.id,
-                        scheme: vscode.env.uriScheme,
-                        port: String(port),
-                    });
-                    const authUrl = `${ctx.clerkAuthPageUrl}?${params.toString()}`;
-                    ctx.wsBridge.sendTo(clientId, { type: 'openUrl' as any, url: authUrl });
-                    return;
-                }
-                if (message.command === 'codeatlas.logout') {
-                    // Clear auth state and broadcast
-                    vscode.commands.executeCommand('codeatlas.logout');
-                    return;
-                }
             }
             vscode.commands.executeCommand(message.command, ...(message.args ?? []));
         });

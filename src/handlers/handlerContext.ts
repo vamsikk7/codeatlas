@@ -133,7 +133,6 @@ export interface HandlerContext {
 
     // LLM
     llmNamingService: LlmNamingService;
-    clerkAuthPageUrl?: string;
 
     // #851 — PR watcher control (parity with the standalone deps thunk;
     // see ADR-045). Undefined ⇒ this surface can't run a watcher.

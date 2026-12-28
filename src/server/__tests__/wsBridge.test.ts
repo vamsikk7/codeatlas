@@ -1151,105 +1151,17 @@ function httpGetNoFollow(port: number, urlPath: string): Promise<{ statusCode: n
     });
 }
 
-describe('/auth/callback (browser-mode auth)', () => {
-    it('happy path: valid params with onAuthCallback returning true → 302 to /', async () => {
-        const onAuthCallback = vi.fn().mockResolvedValue(true);
-        const { bridge } = createBridge({ onAuthCallback });
-        activeBridge = bridge;
-        const port = await bridge.start();
-        const params = new URLSearchParams({
-            token: 'tok-abc',
-            userId: 'user-1',
-            email: 'a@b.com',
-            firstName: 'Ada',
-            lastName: 'Lovelace',
-        });
-        const res = await httpGetNoFollow(port, `/auth/callback?${params.toString()}`);
-        expect(res.statusCode).toBe(302);
-        expect(res.headers.location).toBe('/');
-        expect(onAuthCallback).toHaveBeenCalledWith({
-            token: 'tok-abc',
-            userId: 'user-1',
-            email: 'a@b.com',
-            firstName: 'Ada',
-            lastName: 'Lovelace',
-        });
-    });
-
-    it('missing token → 400', async () => {
-        const onAuthCallback = vi.fn();
-        const { bridge } = createBridge({ onAuthCallback });
-        activeBridge = bridge;
-        const port = await bridge.start();
-        const res = await httpGetNoFollow(port, `/auth/callback?userId=u&email=e@x.com`);
-        expect(res.statusCode).toBe(400);
-        expect(onAuthCallback).not.toHaveBeenCalled();
-    });
-
-    it('missing userId → 400', async () => {
-        const onAuthCallback = vi.fn();
-        const { bridge } = createBridge({ onAuthCallback });
-        activeBridge = bridge;
-        const port = await bridge.start();
-        const res = await httpGetNoFollow(port, `/auth/callback?token=t&email=e@x.com`);
-        expect(res.statusCode).toBe(400);
-        expect(onAuthCallback).not.toHaveBeenCalled();
-    });
-
-    it('missing email → 400', async () => {
-        const onAuthCallback = vi.fn();
-        const { bridge } = createBridge({ onAuthCallback });
-        activeBridge = bridge;
-        const port = await bridge.start();
-        const res = await httpGetNoFollow(port, `/auth/callback?token=t&userId=u`);
-        expect(res.statusCode).toBe(400);
-        expect(onAuthCallback).not.toHaveBeenCalled();
-    });
-
-    it('no onAuthCallback registered → 503', async () => {
+// D-1 (2026-12-28): there is no browser sign-in. /auth/callback used to verify a
+// dashboard token and 302 to /. It is now an ordinary path, served like any other
+// SPA route, and never treated as an auth handoff.
+describe('/auth/callback is not an auth endpoint (D-1)', () => {
+    it('serves /auth/callback like any other SPA path: no redirect, no auth handling', async () => {
         const { bridge } = createBridge();
         activeBridge = bridge;
         const port = await bridge.start();
-        const res = await httpGetNoFollow(port, `/auth/callback?token=t&userId=u&email=e@x.com`);
-        expect(res.statusCode).toBe(503);
-    });
-
-    it('onAuthCallback returns false → 401 with explanatory body', async () => {
-        const onAuthCallback = vi.fn().mockResolvedValue(false);
-        const { bridge } = createBridge({ onAuthCallback });
-        activeBridge = bridge;
-        const port = await bridge.start();
-        const res = await httpGetNoFollow(port, `/auth/callback?token=t&userId=u&email=e@x.com`);
-        expect(res.statusCode).toBe(401);
-        expect(res.body).toContain('Sign-in failed');
-        expect(onAuthCallback).toHaveBeenCalled();
-    });
-
-    it('onAuthCallback throwing → 500 (caught, never crashes server)', async () => {
-        const onAuthCallback = vi.fn().mockRejectedValue(new Error('boom'));
-        const { bridge } = createBridge({ onAuthCallback });
-        activeBridge = bridge;
-        const port = await bridge.start();
-        const res = await httpGetNoFollow(port, `/auth/callback?token=t&userId=u&email=e@x.com`);
-        expect(res.statusCode).toBe(500);
-        // Server should still be alive after the error
-        const healthCheck = await httpGetNoFollow(port, '/');
-        expect(healthCheck.statusCode).toBe(200);
-    });
-
-    it('firstName and lastName are optional', async () => {
-        const onAuthCallback = vi.fn().mockResolvedValue(true);
-        const { bridge } = createBridge({ onAuthCallback });
-        activeBridge = bridge;
-        const port = await bridge.start();
-        const res = await httpGetNoFollow(port, `/auth/callback?token=t&userId=u&email=e@x.com`);
-        expect(res.statusCode).toBe(302);
-        expect(onAuthCallback).toHaveBeenCalledWith({
-            token: 't',
-            userId: 'u',
-            email: 'e@x.com',
-            firstName: undefined,
-            lastName: undefined,
-        });
+        const res = await httpGetNoFollow(port, '/auth/callback?token=t&userId=u&email=e%40x.dev');
+        expect(res.statusCode).not.toBe(302);
+        expect(res.headers.location).toBeUndefined();
+        expect([200, 404]).toContain(res.statusCode);
     });
 });

@@ -43,27 +43,12 @@ const HEARTBEAT_TIMEOUT = 10000;  // 10 seconds to respond to ping
 const MAX_MISSED_PINGS = 2;
 const MAX_PORT_ATTEMPTS = 5;
 
-interface AuthCallbackPayload {
-    token: string;
-    userId: string;
-    email: string;
-    firstName?: string;
-    lastName?: string;
-}
-
 interface WsBridgeOptions {
     port: number;
     extensionPath: string;
     messageHandler: (msg: any, clientId: string) => void;
     getInitialData: () => { graphId: string; mode: string; graph: any; label: string } | null;
     log: (msg: string) => void;
-    /**
-     * Optional handler invoked when the marketing site posts an auth token
-     * back to `http://localhost:<port>/auth/callback`. Should resolve `true`
-     * on success so the bridge 302s the browser to `/`; `false` keeps the
-     * user on an error page.
-     */
-    onAuthCallback?: (payload: AuthCallbackPayload) => Promise<boolean>;
 }
 
 interface ClientState {
@@ -91,7 +76,6 @@ export class WsBridge {
     private messageHandler: (msg: any, clientId: string) => void;
     private getInitialData: () => { graphId: string; mode: string; graph: any; label: string } | null;
     private log: (msg: string) => void;
-    private onAuthCallback: ((payload: AuthCallbackPayload) => Promise<boolean>) | undefined;
     private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     private httpRequestCount = 0;
 
@@ -101,7 +85,6 @@ export class WsBridge {
         this.messageHandler = opts.messageHandler;
         this.getInitialData = opts.getInitialData;
         this.log = opts.log;
-        this.onAuthCallback = opts.onAuthCallback;
     }
 
     /**
@@ -149,20 +132,6 @@ export class WsBridge {
                 // Fell through — let the existing SPA fallback handle it.
             }
 
-            // Auth callback — marketing site posts the Clerk token here after
-            // the user signs in via http://localhost:<port>/auth/callback.
-            // We hand the token off to the extension, then 302 the browser
-            // back to `/` so they land on the SPA already authenticated.
-            if (urlPath === '/auth/callback') {
-                this.handleAuthCallback(req, res, url).catch((err) => {
-                    this.log(`[WsBridge] /auth/callback error: ${err?.message ?? err}`);
-                    if (!res.writableEnded) {
-                        res.writeHead(500, { 'Content-Type': 'text/plain' });
-                        res.end('Auth callback failed.');
-                    }
-                });
-                return;
-            }
 
             // SPA fallback — serve index.html for all other paths
             res.writeHead(200, { 'Content-Type': 'text/html' });
@@ -471,57 +440,6 @@ export class WsBridge {
             clientState.ws.send(JSON.stringify(message));
             clientState.messagesSent++;
         }
-    }
-
-    /**
-     * Process the marketing-site auth callback. Validates required fields,
-     * delegates the verify+store work to the extension via `onAuthCallback`,
-     * then redirects the browser back to the SPA so the user lands on the
-     * diagram view already signed in.
-     */
-    private async handleAuthCallback(
-        req: http.IncomingMessage,
-        res: http.ServerResponse,
-        rawUrl: string,
-    ): Promise<void> {
-        const url = new URL(rawUrl, `http://localhost:${this.actualPort}`);
-        const token = url.searchParams.get('token') ?? '';
-        const userId = url.searchParams.get('userId') ?? '';
-        const email = url.searchParams.get('email') ?? '';
-        const firstName = url.searchParams.get('firstName') ?? undefined;
-        const lastName = url.searchParams.get('lastName') ?? undefined;
-
-        if (!token || !userId || !email) {
-            this.log(`[WsBridge] /auth/callback rejected — missing token/userId/email`);
-            res.writeHead(400, { 'Content-Type': 'text/plain' });
-            res.end('Auth callback missing required fields (token, userId, email).');
-            return;
-        }
-
-        if (!this.onAuthCallback) {
-            this.log(`[WsBridge] /auth/callback received but no handler registered`);
-            res.writeHead(503, { 'Content-Type': 'text/plain' });
-            res.end('Auth handler not ready. Reload the extension and try again.');
-            return;
-        }
-
-        const ok = await this.onAuthCallback({ token, userId, email, firstName, lastName });
-        if (!ok) {
-            res.writeHead(401, { 'Content-Type': 'text/html' });
-            res.end(
-                '<html><body style="font-family:system-ui;padding:24px">' +
-                '<h2>Sign-in failed</h2>' +
-                '<p>The token returned from CodeAtlas could not be verified. ' +
-                'Please close this tab and try again from your editor or browser.</p>' +
-                '</body></html>',
-            );
-            this.log(`[WsBridge] /auth/callback verify failed for ${email}`);
-            return;
-        }
-
-        res.writeHead(302, { Location: '/' });
-        res.end();
-        this.log(`[WsBridge] /auth/callback → 302 / for ${email} (auth succeeded)`);
     }
 
     private serveFile(filePath: string, res: http.ServerResponse): number {

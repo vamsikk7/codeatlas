@@ -459,11 +459,6 @@
                     "default": true,
                     "description": "Automatically update diagrams when files are saved."
                 },
-                "codeatlas.remindOpenSourceInterest": {
-                    "type": "boolean",
-                    "default": true,
-                    "description": "Show an occasional (at most once per day) reminder to register interest in open-sourcing the CodeAtlas visual engine. Turn off to never show it."
-                },
                 "codeatlas.crossRepoPush": {
                     "type": "boolean",
                     "default": true,
