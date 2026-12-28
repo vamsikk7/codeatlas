@@ -23,6 +23,7 @@ if (!baseUrl || !outDir) {
 const routes = routesArg.length ? routesArg : ['home'];
 const SETTLE_MS = Number(process.env.QA_SETTLE_MS ?? 800);     // extra settle after READY (layout/animations)
 const MAX_WAIT_MS = Number(process.env.QA_MAX_WAIT_MS ?? 20_000); // a screen not ready by then FAILS
+const SLOW_MS = Number(process.env.QA_SLOW_MS ?? 5_000);          // ready later than this FAILS as 'slow'
 
 // A screen FAILS when, after settling, it shows a sign-in prompt (CodeAtlas needs
 // no account, ops D-1), is still a bare loading placeholder, or has almost no
@@ -66,6 +67,7 @@ for (const [i, route] of routes.entries()) {
     const text = await page.evaluate(() => document.body?.innerText ?? '');
     const failed = FAIL_RULES.filter((r) => r.test(text)).map((r) => r.id);
     if (navError) failed.push('nav-error');
+    if (readyMs !== null && readyMs > SLOW_MS) failed.push('slow');
     report.push({
         route, url, file, navError, failed, readyMs,
         consoleErrors: errors,
