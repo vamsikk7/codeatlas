@@ -3206,13 +3206,18 @@ export async function activate(context: vscode.ExtensionContext) {
                     }
                 }
 
-                if (!g && sid && !gitDiffState) {
+                // F27 (2026-12-29): a bare `#/features` in a single-repo workspace
+                // with several services has no prebuilt `feature:workspace`, and
+                // the page waited on "Loading..." forever. Build it on demand,
+                // as the standalone does (BUG-EXP-13). Multi-repo workspaces use
+                // the per-repo fold below instead.
+                if (!g && !gitDiffState && (sid || !workspaceIsMulti)) {
                     // Use the local `buildFeatureGraphForService` wrapper (line ~3592)
                     // which is the simpler extension-side equivalent of the
                     // handler-module version (no syncOrchestrator cascade, just
                     // buildFeatureGraph + snapshot update + return).
                     try {
-                        const built = buildFeatureGraphForService(sid);
+                        const built = buildFeatureGraphForService(sid || undefined);
                         outputChannel.appendLine(`[requestRoute features] on-demand build for ${sid}: ${built ? `${built.nodes?.length ?? 0} nodes` : 'undefined'}`);
                         if (built) g = built;
                     } catch (err: any) {
