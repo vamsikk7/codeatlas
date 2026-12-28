@@ -9,6 +9,9 @@ dist/
 # workspace was open.
 .codeatlas/
 .codeatlas*/
+# Index stores a QA run may create inside a fixture workspace.
+qa/fixtures/**/var/
+qa/fixtures/**/state.db
 webview-ui/dist/
 webview-ui/node_modules/
 .DS_Store
