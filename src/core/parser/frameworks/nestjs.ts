@@ -16,12 +16,10 @@
  * Two patterns own this plugin:
  *   1. Method-level route decorators: `@Get`, `@Post`, `@Put`, `@Patch`,
  *      `@Delete`, `@Options`, `@Head`, `@All`.
- *   2. Class-level prefix decorator: `@Controller('/prefix')`.
- *   3. Terminus health-check decorator: `@HealthCheck()` (added in PR-9).
+ *   2. Terminus health-check decorator: `@HealthCheck()` (added in PR-9).
  *
- * The class-level prefix is emitted as a `CONTROLLER` synthetic method —
- * downstream consumers (the L2b api-list panel) treat it as a
- * prefix-binding marker, not a real endpoint.
+ * The class-level `@Controller('/prefix')` is composed into each method route
+ * by frameworkDetector (F16), and is not itself an endpoint.
  *
  * The Terminus `@HealthCheck()` decorator emits a `HEALTH` record so the
  * L2b Observability section can surface health/readiness endpoints
@@ -50,14 +48,11 @@ export const nestjsPlugin: FrameworkPlugin = {
             extract: (m) => ({ method: m[1].toUpperCase(), route: m[2] || '/' }),
             skipInsideTemplate: true,
         },
-        // Class-level @Controller('/prefix') — emitted as a CONTROLLER marker
-        // so the L2b api-list panel can resolve the class's prefix when
-        // composing method-level routes.
-        {
-            decoratorPattern: /@Controller\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/gi,
-            extract: (m) => ({ method: 'CONTROLLER', route: m[1] }),
-            skipInsideTemplate: true,
-        },
+        // Class-level @Controller('/prefix') is NOT an endpoint. Its prefix is
+        // composed into every method route by frameworkDetector
+        // (extractNestControllerPrefixes, F16 2026-12-28). It used to be emitted
+        // as a CONTROLLER marker for the L2b panel to compose, but nothing ever
+        // composed it, so every Nest route was shown without its prefix.
         // Terminus @HealthCheck() — emits a HEALTH record. The route is
         // synthesised from the nearest function name (Terminus is always
         // applied to a method, so this is reliable). Path-based health

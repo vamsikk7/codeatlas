@@ -120,9 +120,11 @@ describe('FrameworkRegistry', () => {
         const nestjs = frameworkRegistry.getById('nestjs');
         expect(nestjs).toBeDefined();
         expect(nestjs!.languages.sort()).toEqual(['javascript', 'typescript']);
-        // 3 patterns: route decorators (@Get/@Post/...) + class prefix
-        // (@Controller) + Terminus @HealthCheck (folded in via PR-9).
-        expect(nestjs!.patterns).toHaveLength(3);
+        // 2 patterns: route decorators (@Get/@Post/...) + Terminus
+        // @HealthCheck (folded in via PR-9). The class @Controller prefix is
+        // no longer a pattern: frameworkDetector composes it into each method
+        // route (F16, 2026-12-28) and the class is not an endpoint.
+        expect(nestjs!.patterns).toHaveLength(2);
         // Every NestJS pattern must declare skipInsideTemplate to preserve
         // the pre-#703 dispatcher suppression behaviour.
         expect(nestjs!.patterns.every((p) => p.skipInsideTemplate === true)).toBe(true);

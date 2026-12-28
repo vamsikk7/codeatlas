@@ -541,18 +541,18 @@
   },
   "ts-nestjs": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 26,
+    "minApiCount": 23,
     "minFeatureClusters": 7,
     "minFileCount": 36,
     "minFileGraphs": 36,
     "minFlowGraphs": 72,
     "minFlowGraphsWithDecision": 17,
-    "minGraphCount": 146,
+    "minGraphCount": 143,
     "minMicroservices": 1,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 26,
-    "minSequenceGraphs": 26,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 23,
+    "minSequenceGraphs": 23,
+    "notes": "auto-generated from 2026-06-11 run; 2026-12-28 F16: -3 api/route/sequence/graph for the removed @Controller pseudo-entries (per-API diff in commit)"
   },
   "ts-nextjs-pages": {
     "minAnonymousResolutionRate": 0.29,

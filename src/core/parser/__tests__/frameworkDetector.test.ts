@@ -124,15 +124,37 @@ describe('frameworkDetector', () => {
                 }
             `;
             const apis = detectFrameworkApis(source, 'cats.controller.ts', 'typescript');
-            expect(apis).toHaveLength(3);
+            // F16 (2026-12-28): the class prefix is part of every route (as
+            // Nest serves it), and the class itself is not an endpoint.
+            expect(apis.map(a => `${a.method} ${a.route}`).sort()).toEqual(['GET /cats', 'POST /cats/create']);
+        });
 
-            const controller = apis.find(a => a.method === 'CONTROLLER');
-            const get = apis.find(a => a.method === 'GET');
-            const post = apis.find(a => a.method === 'POST');
+        it('composes each NestJS method route with ITS OWN controller prefix (F16)', () => {
+            const source = `
+                @Controller('articles')
+                export class ArticleController {
+                    @Delete(':slug/comments/:id')
+                    deleteComment() {}
+                }
 
-            expect(controller).toMatchObject({ method: 'CONTROLLER', route: '/cats' });
-            expect(get).toMatchObject({ method: 'GET', route: '/' });
-            expect(post).toMatchObject({ method: 'POST', route: '/create' });
+                @Controller({ path: 'profiles', version: '1' })
+                export class ProfileController {
+                    @Get(':username')
+                    getProfile() {}
+                }
+
+                @Controller()
+                export class AppController {
+                    @Get('health')
+                    health() {}
+                }
+            `;
+            const apis = detectFrameworkApis(source, 'controllers.ts', 'typescript');
+            expect(apis.map(a => `${a.method} ${a.route}`).sort()).toEqual([
+                'DELETE /articles/:slug/comments/:id',
+                'GET /health',
+                'GET /profiles/:username',
+            ]);
         });
 
         // Regression: Issue 328 — the tRPC `.query(` / `.mutation(` pattern was

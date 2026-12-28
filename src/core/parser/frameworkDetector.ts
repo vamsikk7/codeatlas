@@ -222,6 +222,34 @@ function extractAspNetClassBasePath(source: string): string {
 }
 
 /**
+ * F16 (2026-12-28): NestJS (and routing-controllers) class-level prefixes.
+ * Returns every `@Controller(...)` in the file with its source offset and its
+ * normalised prefix ('' for `@Controller()`). Handles the string form
+ * `@Controller('cats')` and the options form `@Controller({ path: 'cats' })`.
+ * A method decorator takes the prefix of the nearest controller ABOVE it, so
+ * several controllers in one file each keep their own prefix.
+ */
+function extractNestControllerPrefixes(source: string): Array<{ offset: number; prefix: string }> {
+    if (!source.includes('@Controller')) return [];
+    const out: Array<{ offset: number; prefix: string }> = [];
+    const pattern = /@Controller\s*\(\s*(?:['"`]([^'"`]*)['"`]|\{[^}]*?\bpath\s*:\s*['"`]([^'"`]*)['"`][^}]*\}|\{[^}]*\}|)\s*\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = pattern.exec(source)) !== null) {
+        const raw = (m[1] ?? m[2] ?? '').trim().replace(/\/+$/, '');
+        out.push({ offset: m.index, prefix: raw ? (raw.startsWith('/') ? raw : '/' + raw) : '' });
+    }
+    return out;
+}
+
+function nestPrefixAt(prefixes: Array<{ offset: number; prefix: string }>, index: number): string {
+    let prefix = '';
+    for (const p of prefixes) {
+        if (p.offset < index) prefix = p.prefix; else break;
+    }
+    return prefix;
+}
+
+/**
  * Combine a base path prefix with a method-level route.
  */
 function combinePaths(base: string, route: string): string {
@@ -741,6 +769,7 @@ export function detectFrameworkApis(
     const aspnetBasePath = language === 'csharp' ? extractAspNetClassBasePath(source) : '';
     // Compose-aware base path used by both Spring and ASP.NET method-level routes.
     const basePath = isSpring ? springBasePath : aspnetBasePath;
+    const nestPrefixes = (language === 'typescript' || language === 'javascript') ? extractNestControllerPrefixes(source) : [];
 
     // For Laravel PHP: extract Route::prefix('...')->group(...) boundaries
     const phpPrefixGroups = language === 'php' ? extractLaravelRoutePrefixes(source) : [];
@@ -816,6 +845,11 @@ export function detectFrameworkApis(
                 const results = !raw ? [] : Array.isArray(raw) ? raw : [raw];
                 for (const result of results) {
                     let route = (isSpring || language === 'csharp') ? combinePaths(basePath, result.route) : result.route;
+                    // F16: NestJS method decorator → prefix of the enclosing @Controller.
+                    if (nestPrefixes.length > 0 && match[0].startsWith('@') && /^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|ALL)$/.test(result.method)) {
+                        const nestPrefix = nestPrefixAt(nestPrefixes, match.index);
+                        if (nestPrefix) route = combinePaths(nestPrefix, route);
+                    }
                     // Apply Laravel prefix groups
                     if (language === 'php') {
                         for (const g of phpPrefixGroups) {
