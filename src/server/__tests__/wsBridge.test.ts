@@ -1100,7 +1100,7 @@ describe('Client ID assignment', () => {
         ws1.send(JSON.stringify({ type: 'id1' }));
         ws2.send(JSON.stringify({ type: 'id2' }));
         ws3.send(JSON.stringify({ type: 'id3' }));
-        await new Promise((r) => setTimeout(r, 150));
+        await vi.waitFor(() => expect(handler.mock.calls.length).toBeGreaterThanOrEqual(3), { timeout: 3000 });
 
         const ids = handler.mock.calls.map((c: any[]) => c[1]);
         const uniqueIds = new Set(ids);
@@ -1113,7 +1113,9 @@ describe('Client ID assignment', () => {
     it('client IDs increment even after disconnections', async () => {
         const ws1 = await connectClient(port);
         ws1.send(JSON.stringify({ type: 'first' }));
-        await new Promise((r) => setTimeout(r, 50));
+        // F25 (2026-12-28): wait for delivery rather than a fixed 50 ms, which
+        // was too short under full-suite load (calls[0] was still undefined).
+        await vi.waitFor(() => expect(handler.mock.calls.length).toBeGreaterThanOrEqual(1), { timeout: 3000 });
         const id1 = handler.mock.calls[0][1] as string;
         const num1 = parseInt(id1.split('-')[1]);
 
@@ -1123,7 +1125,7 @@ describe('Client ID assignment', () => {
         const ws2 = await connectClient(port);
         clients.push(ws2);
         ws2.send(JSON.stringify({ type: 'second' }));
-        await new Promise((r) => setTimeout(r, 50));
+        await vi.waitFor(() => expect(handler.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 3000 });
         const id2 = handler.mock.calls[1][1] as string;
         const num2 = parseInt(id2.split('-')[1]);
 
