@@ -21,7 +21,8 @@ if (!baseUrl || !outDir) {
     process.exit(2);
 }
 const routes = routesArg.length ? routesArg : ['home'];
-const SETTLE_MS = Number(process.env.QA_SETTLE_MS ?? 2500);
+const SETTLE_MS = Number(process.env.QA_SETTLE_MS ?? 800);     // extra settle after READY (layout/animations)
+const MAX_WAIT_MS = Number(process.env.QA_MAX_WAIT_MS ?? 20_000); // a screen not ready by then FAILS
 
 // A screen FAILS when, after settling, it shows a sign-in prompt (CodeAtlas needs
 // no account, ops D-1), is still a bare loading placeholder, or has almost no
@@ -44,10 +45,20 @@ for (const [i, route] of routes.entries()) {
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     const url = route === 'home' ? `${baseUrl}/` : `${baseUrl}/#/${route}`;
     let navError = null;
+    const t0 = Date.now();
     try {
         await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
     } catch (e) {
         navError = String(e?.message ?? e);
+    }
+    // Wait for the screen to be READY (no loading placeholder, real content),
+    // polling rather than sleeping a fixed time; slow screens then show up as a
+    // number (readyMs) instead of a false "stuck" failure.
+    let readyMs = null;
+    while (Date.now() - t0 < MAX_WAIT_MS) {
+        const t = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+        if (!FAIL_RULES.some((r) => r.id !== 'sign-in-prompt' && r.test(t))) { readyMs = Date.now() - t0; break; }
+        await page.waitForTimeout(250);
     }
     await page.waitForTimeout(SETTLE_MS);
     const file = path.join(outDir, `${String(i + 1).padStart(2, '0')}-${route.replace(/[^a-z0-9-]+/gi, '_')}.png`);
@@ -56,13 +67,13 @@ for (const [i, route] of routes.entries()) {
     const failed = FAIL_RULES.filter((r) => r.test(text)).map((r) => r.id);
     if (navError) failed.push('nav-error');
     report.push({
-        route, url, file, navError, failed,
+        route, url, file, navError, failed, readyMs,
         consoleErrors: errors,
         textLength: text.length,
         textHead: text.replace(/\s+/g, ' ').slice(0, 240),
     });
     const tag = failed.length ? 'FAIL' : errors.length ? 'WARN' : 'OK  ';
-    console.log(`${tag} ${route} -> ${file} (errors=${errors.length}, text=${text.length}${failed.length ? `, ${failed.join(',')}` : ''})`);
+    console.log(`${tag} ${route} -> ${file} (ready=${readyMs ?? 'never'}ms, errors=${errors.length}, text=${text.length}${failed.length ? `, ${failed.join(',')}` : ''})`);
     await page.close();
 }
 
