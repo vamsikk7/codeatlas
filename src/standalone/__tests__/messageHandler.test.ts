@@ -70,7 +70,7 @@ describe('standaloneMessageHandler — ready handshake', () => {
 
         const cap = d.broadcasts.find(m => m.type === 'capabilities');
         expect(cap, 'capabilities must be sent on ready').toBeTruthy();
-        expect(cap.capabilities.canSignIn, 'no auth service wired in this harness → canSignIn false').toBe(false);
+        expect(cap.capabilities, 'no sign-in capability: CodeAtlas needs no account (D-1)').not.toHaveProperty('canSignIn');
         expect(cap.capabilities.canEditCode).toBe(true);
         expect(cap.capabilities.canComment).toBe(true);
         expect(cap.capabilities.mode).toBe('standalone');
@@ -88,75 +88,36 @@ describe('standaloneMessageHandler — ready handshake', () => {
         expect(nav, 'ready must NOT push an initial graph — the SPA drives nav via hash routing').toBeUndefined();
     });
 
-    // Auth model (2026-08): the standalone browser view supports Clerk sign-in
-    // when an auth service is wired. Login is NEVER a pre-step for features —
-    // diagrams work signed-out — it only advertises canSignIn + surfaces the
-    // signed-in user's chip via workspaceInfo.
-    it('advertises canSignIn + surfaces the signed-in user when an auth service is wired', async () => {
-        const d = mkDeps();
-        const fakeAuth = {
-            getUser: () => ({ userId: 'user_1', email: 'ada@x.dev', firstName: 'Ada', lastName: 'L', verifiedAt: Date.now() }),
-            checkAuth: async () => true,
-            clearSession: vi.fn(),
-            handleAuthCallback: async () => true,
-        };
-        const h = createStandaloneMessageHandler({
-            snapshotStore: d.snapshotStore, commentStore: d.commentStore,
-            wsBridge: d.wsBridge, workspaceRoot: '/repo', log: () => {},
-            auth: fakeAuth as any,
-        });
-        await h.handle({ type: 'ready' }, 'client-1');
-
-        const cap = d.broadcasts.find(m => m.type === 'capabilities');
-        expect(cap.capabilities.canSignIn, 'auth wired → sign-in available').toBe(true);
-        const wsInfo = d.broadcasts.find(m => m.type === 'workspaceInfo');
-        expect(wsInfo.isAuthenticated).toBe(true);
-        expect(wsInfo.userEmail).toBe('ada@x.dev');
-        expect(wsInfo.userFirstName).toBe('Ada');
-    });
-
-    it('codeatlas.logout clears the session and re-broadcasts a signed-out workspaceInfo', async () => {
-        const d = mkDeps();
-        let user: { userId: string; email: string; verifiedAt: number } | null = { userId: 'u1', email: 'a@b.co', verifiedAt: Date.now() };
-        const fakeAuth = {
-            getUser: () => user,
-            checkAuth: async () => true,
-            clearSession: vi.fn(() => { user = null; }),
-            handleAuthCallback: async () => true,
-        };
-        const h = createStandaloneMessageHandler({
-            snapshotStore: d.snapshotStore, commentStore: d.commentStore,
-            wsBridge: d.wsBridge, workspaceRoot: '/repo', log: () => {},
-            auth: fakeAuth as any,
-        });
-        await h.handle({ type: 'runCommand', command: 'codeatlas.logout' }, 'client-1');
-
-        expect(fakeAuth.clearSession).toHaveBeenCalled();
-        const wsInfos = d.broadcasts.filter(m => m.type === 'workspaceInfo');
-        expect(wsInfos.at(-1)?.isAuthenticated, 'chip flips to signed-out after logout').toBe(false);
-    });
-
-    // Fully local (ops D-1, 2026-12-28): the browser view has no sign-in gate.
-    // A user with no account (no stored session) gets every diagram and tool.
-    // These tests wire a signed-OUT auth service on purpose: even when one is
-    // present, it must not decide what the user can see.
+    // Fully local (ops D-1, 2026-12-28): there is no account. Every diagram and
+    // tool works, and no message carries sign-in state.
     describe('no account required (browser view)', () => {
-        const signedOutAuth = () => ({ getUser: () => null, checkAuth: async () => false, clearSession: vi.fn(), handleAuthCallback: async () => false });
-        const withAuth = (d: ReturnType<typeof mkDeps>, auth: unknown) => createStandaloneMessageHandler({
+        const makeHandler = (d: ReturnType<typeof mkDeps>) => createStandaloneMessageHandler({
             snapshotStore: d.snapshotStore, commentStore: d.commentStore,
-            wsBridge: d.wsBridge, workspaceRoot: '/repo', log: () => {}, auth: auth as never,
+            wsBridge: d.wsBridge, workspaceRoot: '/repo', log: () => {},
         });
-
         it('loads a diagram route with no signed-in user', async () => {
             const d = mkDeps();
-            await withAuth(d, signedOutAuth()).handle({ type: 'requestRoute', graphId: 'file:src/a.ts' }, 'c1');
+            await makeHandler(d).handle({ type: 'requestRoute', graphId: 'file:src/a.ts' }, 'c1');
             expect(d.sent.find(m => m.type === 'signInRequired'), 'no sign-in prompt').toBeUndefined();
             expect(d.broadcasts.find(m => m.type === 'navigateTo'), 'diagram loads').toBeTruthy();
         });
 
+        it('workspaceInfo and capabilities carry no account fields (D-1 stage B)', async () => {
+            const d = mkDeps();
+            await makeHandler(d).handle({ type: 'ready' }, 'c1');
+            const all = [...d.broadcasts, ...d.sent];
+            const info = all.find(m => m.type === 'workspaceInfo');
+            const caps = all.find(m => m.type === 'capabilities');
+            expect(info, 'workspaceInfo sent').toBeTruthy();
+            for (const k of ['isAuthenticated', 'userEmail', 'userId', 'userFirstName', 'userLastName']) {
+                expect(info, `workspaceInfo.${k}`).not.toHaveProperty(k);
+            }
+            expect(caps?.capabilities ?? {}).not.toHaveProperty('canSignIn');
+        });
+
         it('runs a tool command with no signed-in user', async () => {
             const d = mkDeps();
-            await withAuth(d, signedOutAuth()).handle({ type: 'runCommand', command: 'codeatlas.analyzeImpact' }, 'c1');
+            await makeHandler(d).handle({ type: 'runCommand', command: 'codeatlas.analyzeImpact' }, 'c1');
             expect(d.sent.find(m => m.type === 'signInRequired')).toBeUndefined();
             expect(d.sent.find(m => m.type === 'clientToast' && /sign in/i.test(String(m.message)))).toBeUndefined();
         });

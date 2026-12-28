@@ -101,7 +101,7 @@ const WEBVIEW_PRESENT = fs.existsSync(path.join(WEBVIEW_DIST, 'index.html'));
         expect(types).toContain('domainLlmRefinementState');
         expect(types, 'ready must NOT push an initial graph').not.toContain('navigateTo');
         const caps = messages.find(m => m.type === 'capabilities');
-        expect(caps.capabilities.canSignIn, 'standalone now supports Clerk sign-in (browser view)').toBe(true);
+        expect(caps.capabilities, 'no sign-in capability (D-1)').not.toHaveProperty('canSignIn');
         expect(caps.capabilities.canEditCode).toBe(true);
         expect(caps.capabilities.mode).toBe('standalone');
         const wsInfo = messages.find(m => m.type === 'workspaceInfo');
@@ -126,24 +126,9 @@ const WEBVIEW_PRESENT = fs.existsSync(path.join(WEBVIEW_DIST, 'index.html'));
         expect(messages.find(m => m.type === 'signInRequired'), 'ready is not gated').toBeUndefined();
     });
 
-    it('WS runCommand codeatlas.logout → re-broadcasts signed-out workspaceInfo', async () => {
-        // No session file in the test home, so this exercises the wiring: the
-        // logout handler clears the (absent) session and re-pushes workspaceInfo
-        // so any open tab's chip flips back to "Sign in".
-        const messages = await wsRoundtrip(server.port,
-            [{ type: 'runCommand', command: 'codeatlas.logout' }], 2,
-        );
-        const wsInfo = messages.find(m => m.type === 'workspaceInfo');
-        expect(wsInfo, 'logout must re-broadcast workspaceInfo').toBeTruthy();
-        expect(wsInfo.isAuthenticated).toBe(false);
-    });
-
-    it('notifyRefresh (file-save cascade) re-broadcasts a FULL auth-aware workspaceInfo + cascadeRefresh', async () => {
-        // Regression guard for the chip-flicker bug: the cascade broadcaster used
-        // to emit its OWN stripped workspaceInfo with a hardcoded isAuthenticated:false
-        // (no user fields), flipping a signed-in chip to "Sign in" on every save.
-        // It now flows through the same auth-aware shared builder as ready/login,
-        // carrying the full payload (counts) + the real auth state.
+    it('notifyRefresh (file-save cascade) re-broadcasts a FULL workspaceInfo + cascadeRefresh', async () => {
+        // The cascade broadcaster uses the shared builder, so the home-screen
+        // counts stay complete after every save (it once sent a stripped copy).
         const msgs = await new Promise<any[]>((resolve) => {
             const ws = new WebSocket(`ws://localhost:${server.port}`);
             const received: any[] = [];
@@ -160,7 +145,7 @@ const WEBVIEW_PRESENT = fs.existsSync(path.join(WEBVIEW_DIST, 'index.html'));
         expect(wsInfo, 'cascade must re-broadcast workspaceInfo').toBeTruthy();
         expect(wsInfo).toHaveProperty('fileCount');   // full payload, not stripped
         expect(wsInfo).toHaveProperty('apiCount');
-        expect(typeof wsInfo.isAuthenticated, 'cascade workspaceInfo is auth-aware').toBe('boolean');
+        expect(wsInfo, 'no account fields (D-1)').not.toHaveProperty('isAuthenticated');
         expect(msgs.some((m) => m.type === 'cascadeRefresh'), 'cascade ping present').toBe(true);
     });
 

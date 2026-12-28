@@ -42,8 +42,6 @@ import type { DiagramGraph, GraphNode } from '../core/graph/graphTypes';
 import { openInEditor } from './editorOpener';
 import type { SettingsResolver } from './settings';
 import type { SecretsStore } from './secrets';
-import type { StandaloneClerkAuth } from './clerkAuth';
-import { workspaceAuthFields, type WorkspaceAuthFields } from '../lib/browserAuthGate';
 import { createMessageRouter } from '../handlers/messageRouter';
 import { registerCommentHandlers } from '../handlers/commentHandlers';
 import { registerAiReviewHandlers } from '../handlers/aiReviewHandlers';
@@ -81,8 +79,6 @@ export interface StandaloneHandlerDeps {
      *  absent, those features fall back to the "not available" toast. */
     settings?: SettingsResolver;
     secrets?: SecretsStore;
-    /** Clerk auth for the browser view (login + user details). */
-    auth?: StandaloneClerkAuth;
     /**
      * MCP standalone bundle version, broadcast in `workspaceInfo` so the
      * webview can render a `MCP <version>` badge alongside the extension
@@ -1392,12 +1388,6 @@ export function createStandaloneMessageHandler(deps: StandaloneHandlerDeps): Sta
 
 // ─── Handlers ────────────────────────────────────────────────────────────
 
-/** Auth-related workspaceInfo fields, reading the stored session exactly once. */
-function authWorkspaceFields(deps: StandaloneHandlerDeps): WorkspaceAuthFields {
-    // Shared with the extension (:7742) so `isAuthenticated` can never diverge
-    // from the presence of a user — see workspaceAuthFields.
-    return workspaceAuthFields(deps.auth?.getUser());
-}
 
 /**
  * Broadcast the home-screen `workspaceInfo` (stat cards + auth chip + LLM badge).
@@ -1423,7 +1413,6 @@ function broadcastWorkspaceInfo(deps: StandaloneHandlerDeps): void {
         flowGraphCount,
         sequenceGraphCount,
         initialized: fileCount > 0,
-        ...authWorkspaceFields(deps),
         hasGitRemote: false,
         gitHubConnected: false,
         editorUriScheme: 'vscode',
@@ -1450,11 +1439,6 @@ function handleReady(deps: StandaloneHandlerDeps, _clientId: string): void {
     deps.wsBridge.broadcast({
         type: 'capabilities',
         capabilities: {
-            // Clerk sign-in is available in the browser view when an auth service
-            // is wired (it always is in the real server; the test harness omits
-            // it). Diagrams remain accessible without signing in — auth only binds
-            // the analytics identity + shows the user chip.
-            canSignIn: !!deps.auth,
             canAiReview: hasLlm,
             // #910 — search is a pure index walk over the snapshot (APIs / files /
             // clusters / services), NOT an LLM feature. It must NOT be gated on
@@ -2001,30 +1985,6 @@ function handleResolveComment(deps: StandaloneHandlerDeps, msg: { commentId?: st
 
 function handleRunCommand(deps: StandaloneHandlerDeps, msg: { command?: string }, clientId?: string): void {
     switch (msg.command) {
-        case 'codeatlas.login': {
-            if (!deps.auth) {
-                broadcastToast(deps, 'info', 'Sign-in is not available in this build.');
-                return;
-            }
-            // Open the dashboard /auth bridge in the browser; on success it
-            // redirects to this server's /auth/callback, which StandaloneClerkAuth
-            // verifies + persists. Pass `port` so the dashboard uses browser mode.
-            const port = deps.wsBridge.getPort();
-            const params = new URLSearchParams({ port: String(port), source: 'codeatlaslive.codeatlas-live', scheme: 'vscode' });
-            const authUrl = `https://www.codeatlas.live/auth?${params.toString()}`;
-            const payload = { type: 'openUrl' as const, url: authUrl };
-            if (clientId) deps.wsBridge.sendTo(clientId, payload);
-            else deps.wsBridge.broadcast(payload);
-            return;
-        }
-        case 'codeatlas.logout': {
-            // Clear the persisted session and re-push workspaceInfo so every
-            // open tab's chip flips back to "Sign in". Diagrams stay available.
-            deps.auth?.clearSession();
-            broadcastWorkspaceInfo(deps);
-            broadcastToast(deps, 'info', 'Signed out.');
-            return;
-        }
         case 'codeatlas.lightMode':
             deps.wsBridge.broadcast({ type: 'setTheme', theme: 'light' });
             return;
@@ -2220,8 +2180,7 @@ function handleSetLlmConfig(deps: StandaloneHandlerDeps, msg: any): void {
             flowGraphCount: counts.flowGraphCount,
             sequenceGraphCount: counts.sequenceGraphCount,
             initialized: counts.fileCount > 0,
-            ...authWorkspaceFields(deps),
-            hasGitRemote: false,
+                hasGitRemote: false,
             gitHubConnected: false,
             editorUriScheme: 'vscode',
             extensionId: 'codeatlas.standalone',

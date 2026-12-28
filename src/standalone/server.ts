@@ -24,12 +24,7 @@ import { startStandaloneFileWatcher, type StandaloneFileWatcher } from './fileWa
 import { createStandaloneMessageHandler } from './messageHandler';
 import { createSettingsResolver, type SettingsResolver } from './settings';
 import { createSecretsStore, type SecretsStore } from './secrets';
-import { StandaloneClerkAuth } from './clerkAuth';
-import { workspaceAuthFields } from '../lib/browserAuthGate';
 
-// Clerk publishable key + dashboard auth bridge — same values as the VS Code
-// extension so the standalone browser view logs into the same account.
-const CLERK_PUBLISHABLE_KEY = 'pk_live_Y2xlcmsuY29kZWF0bGFzLmxpdmUk';
 import type { DiagramGraph } from '../core/graph/graphTypes';
 import { isHeadlineApiRecord } from '../core/graph/entryPointCounts';
 import { PrWatcher, createFileLedger, listOpenPrsGithub } from '../core/review/prWatcher';
@@ -141,24 +136,12 @@ export async function startStandaloneServer(opts: StandaloneServerOptions): Prom
     // handler reach the eventual instance.
     let prWatcher: PrWatcher | undefined;
     const prWatcherThunk = () => prWatcher;
-    // Clerk auth for the browser view: verifies the dashboard's /auth/callback
-    // token and persists the session to ~/.codeatlas/session.json.
-    const auth = new StandaloneClerkAuth(CLERK_PUBLISHABLE_KEY, log);
-    // Re-verify the stored session once at startup (parity with the extension's
-    // activation check) so a token that no longer verifies past the 24h cache
-    // self-clears instead of showing "signed in" forever. Fire-and-forget: a
-    // fresh standalone process connects its first tab seconds later.
-    void auth.checkAuth();
 
-    // Shared workspaceInfo builder — used by BOTH the file-save cascade AND the
-    // /auth/callback success path, so the sign-in chip + home-screen counts stay
-    // correct. Previously the cascade path hardcoded `isAuthenticated:false`,
-    // flipping a signed-in user's chip back to "Sign in" on every file save; and
-    // a successful login was never re-broadcast to already-open tabs.
+    // Shared workspaceInfo builder for the file-save cascade, so the home-screen
+    // counts stay current after every save.
     const buildWorkspaceInfoMsg = () => {
         const working = opts.snapshotStore.getWorking();
         const graphIds = Object.keys(working.graphs ?? {});
-        const authUser = auth.getUser();
         return {
             type: 'workspaceInfo' as const,
             name: require('path').basename(opts.workspaceRoot),
@@ -172,7 +155,6 @@ export async function startStandaloneServer(opts: StandaloneServerOptions): Prom
             flowGraphCount: graphIds.filter((id) => id.startsWith('flow:')).length,
             sequenceGraphCount: graphIds.filter((id) => id.startsWith('sequence:')).length,
             initialized: true,
-            ...workspaceAuthFields(authUser),
             hasGitRemote: false,
             gitHubConnected: false,
             editorUriScheme: 'vscode',
@@ -192,7 +174,6 @@ export async function startStandaloneServer(opts: StandaloneServerOptions): Prom
         log,
         settings,
         secrets,
-        auth,
         mcpServerVersion: opts.mcpServerVersion,
         multiRepo: opts.multiRepo,
         prWatcher: prWatcherThunk,
@@ -205,14 +186,6 @@ export async function startStandaloneServer(opts: StandaloneServerOptions): Prom
             void handlerRef.handle(msg, clientId);
         },
         getInitialData: () => pickInitialNavigationData(opts.snapshotStore),
-        // Verify + persist the session when the dashboard redirects back here,
-        // then re-broadcast workspaceInfo so ALL open tabs (not just the redirected
-        // one) flip to the signed-in chip.
-        onAuthCallback: async (payload) => {
-            const ok = await auth.handleAuthCallback(payload);
-            if (ok) { try { wsBridge?.broadcast(buildWorkspaceInfoMsg()); } catch { /* bridge down */ } }
-            return ok;
-        },
         log,
     });
 
@@ -220,7 +193,7 @@ export async function startStandaloneServer(opts: StandaloneServerOptions): Prom
     (handlerRef as any).wsBridge = wsBridge;
     // Repoint the message handler's deps to the real wsBridge so broadcasts
     // reach connected clients. (The closure captured a stub above.)
-    rebindHandlerWsBridge(handlerRef, wsBridge, opts.snapshotStore, commentStore, opts.workspaceRoot, log, settings, secrets, opts.mcpServerVersion, opts.multiRepo, prWatcherThunk, auth);
+    rebindHandlerWsBridge(handlerRef, wsBridge, opts.snapshotStore, commentStore, opts.workspaceRoot, log, settings, secrets, opts.mcpServerVersion, opts.multiRepo, prWatcherThunk);
 
     const actualPort = await wsBridge.start();
     log(`[standalone] webview-ui served at http://localhost:${actualPort}`);
@@ -309,10 +282,7 @@ export async function startStandaloneServer(opts: StandaloneServerOptions): Prom
         },
         notifyRefresh(changedFilePath: string) {
             // Re-broadcast workspaceInfo so home-screen counts + the saved LLM
-            // config keep surfacing after a cascade — AND the signed-in chip stays
-            // correct (the shared builder carries the real auth fields; this path
-            // used to hardcode isAuthenticated:false, flipping a logged-in user's
-            // chip to "Sign in" on every save).
+            // config keep surfacing after a cascade.
             wsBridge?.broadcast(buildWorkspaceInfoMsg());
             // The cascade ping lets the browser refresh the currently-displayed
             // graph. The webview's hashchange handler will re-fetch.
@@ -384,10 +354,9 @@ function rebindHandlerWsBridge(
     mcpServerVersion?: string,
     multiRepo?: StandaloneServerOptions['multiRepo'],
     prWatcher?: () => PrWatcher | undefined,
-    auth?: StandaloneClerkAuth,
 ): void {
     const fresh = createStandaloneMessageHandler({
-        snapshotStore, commentStore, wsBridge, workspaceRoot, log, settings, secrets, auth,
+        snapshotStore, commentStore, wsBridge, workspaceRoot, log, settings, secrets,
         mcpServerVersion, multiRepo, prWatcher,
     });
     (handler as any).handle = fresh.handle;
