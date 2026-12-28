@@ -43,7 +43,7 @@ as interactive diagrams. Everything runs locally.
 | **PR Watcher** | Watches GitHub pull requests, clones the branch, reviews it with full architectural context. |
 | **Health dashboard** | Dead code, god files, cyclic dependencies, high coupling, orphan clusters. |
 | **Impact analysis** | Blast radius: direct callers, transitive callers, review-required set. |
-| **MCP server** | **58 tools** across impact analysis, entrypoints, snapshots, API testing, coverage, AI findings, and architecture queries. Embedded and standalone (`@codeatlas/mcp`). |
+| **MCP server** | **40 tools** for AI assistants (57 with `CODEATLAS_MCP_ALL_TOOLS=1`) across impact analysis, entrypoints, snapshots, API testing, coverage, AI findings, and architecture queries. Embedded and standalone (`@codeatlas/mcp`). |
 | **Agent comments** | Right-click a node → export to `comments.md` with full layer context. |
 | **Browser mode** | Full UI at `localhost:7742`, bound to loopback only. |
 | **Coverage overlay (read)** | LCOV + Istanbul JSON parsing. |
@@ -146,7 +146,7 @@ without reading the rest of the codebase.
 
 ### Phase 3 — Deeper AI-native integration · `OSS`
 
-- **3.1 MCP expansion** — 58 tools today. Remaining gaps: intent-to-feature
+- **3.1 MCP expansion** — 40 agent-facing tools today (57 in all). Remaining gaps: intent-to-feature
   mapping, file-location proposal for new work, one-shot impact summary for a
   proposed diff.
 - **3.2 Agent-facing graph diffs** — let an assistant ask "what did my last

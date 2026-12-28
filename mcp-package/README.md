@@ -1,7 +1,7 @@
 # @codeatlas/mcp
 
 > **Live codebase architecture and AI code review for any MCP-compatible LLM client.**
-> 57 tools + 8 resources expose routes, sequences, dependency graphs, diffs, impact analysis, architecture violations, full SQL access, and AI-driven review findings over your workspace — so the model gets structured answers instead of grepping through files.
+> 40 tools + 8 resources expose routes, sequences, dependency graphs, diffs, impact analysis, architecture violations, full SQL access, and AI-driven review findings over your workspace — so the model gets structured answers instead of grepping through files.
 
 Works with **Claude Code, Cursor, VS Code Copilot, Codex CLI, Gemini CLI, Antigravity, Continue** — anything that speaks the Model Context Protocol.
 
@@ -153,7 +153,7 @@ npx codeatlas-mcp setup --client-config /path/to/your/tools/mcp-config.json
 ```
 This writes the standard `mcpServers.codeatlas` block into the file you point at, atomically and backed up.
 
-After registering, restart your client. The 57 tools + 8 resources appear alongside its built-ins.
+After registering, restart your client. The 40 tools + 8 resources appear alongside its built-ins (`CODEATLAS_MCP_ALL_TOOLS=1` lists all 57, including the UI-only ones).
 
 ---
 

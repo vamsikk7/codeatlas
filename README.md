@@ -181,7 +181,7 @@ Configure once from the home page or with an environment variable:
 | Ollama (local) | — | No API key needed |
 | Custom endpoint | — | Any OpenAI-compatible URL |
 
-Want to drive AI review from your AI coding assistant instead of the UI? The MCP server bundled with the extension (`dist/mcp-server.js`) exposes **57 tools** for that — see the [MCP section](#mcp-server-for-ai-coding-assistants) below.
+Want to drive AI review from your AI coding assistant instead of the UI? The MCP server bundled with the extension (`dist/mcp-server.js`) exposes **40 tools** to your assistant for that — see the [MCP section](#mcp-server-for-ai-coding-assistants) below.
 
 ---
 
@@ -350,7 +350,9 @@ Measured against the test project, every query returns **5×–200× fewer token
 
 A 2.7B-class model with a 16K context window can now answer "what handles this route?" or "what breaks if I change X?" on a 1k-file codebase using **one MCP call instead of dozens of file reads.** The retrieval problem moves from the LLM to the framework.
 
-### What's exposed (57 tools + 8 resources)
+### What's exposed (40 tools + 8 resources)
+
+Your assistant sees 40 tools. The other 17 drive the browser UI (the API-testing workbench, tours, finding triage, exporters) and are hidden from `tools/list` so they don't crowd the agent's choices. All 57 tools stay callable, and setting `CODEATLAS_MCP_ALL_TOOLS=1` lists every one.
 
 **Context packs**: `list_entrypoints`, `list_entrypoints_paged`, `get_entrypoint_pack`, `get_feature_pack`, `pre_edit_brief`, `get_function_source`, `trace_call_path`, `get_tour`
 **Diff & impact**: `get_diff_summary`, `get_api_surface_diff`, `get_impact_of_change`, `get_impact_analysis`, `get_function_dependencies`, `get_regression_scope`
@@ -425,7 +427,7 @@ args = [
 }
 ```
 
-After registering, reload your client and the **57 tools** appear alongside its built-ins.
+After registering, reload your client and the **40 tools** appear alongside its built-ins.
 
 ### A wrapper for any-workspace use
 
