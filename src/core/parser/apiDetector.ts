@@ -1383,6 +1383,27 @@ export function detectMountPoints(code: string): MountPoint[] {
                 for (const m of forEachArrayMounts(p, objectArrays, importMap)) mounts.push(m);
                 return;
             }
+            // F15 (2026-12-28): Fastify `app.register(importedPlugin, { prefix: '/p' })`
+            // mounts a plugin defined in ANOTHER file. Same-file plugins are prefixed
+            // by detectApis (collectFastifyRegisterPrefixes), so only imported ones
+            // become mount edges here, and nothing is prefixed twice.
+            if (callee.property?.name === 'register') {
+                const [pluginArg, optsArg] = node.arguments ?? [];
+                if (pluginArg?.type !== 'Identifier' || optsArg?.type !== 'ObjectExpression') return;
+                const importSource = importMap.get(pluginArg.name);
+                if (!importSource) return;
+                let prefix = '';
+                for (const prop of optsArg.properties ?? []) {
+                    const keyName = prop.key?.type === 'Identifier' ? prop.key.name
+                        : prop.key?.type === 'StringLiteral' ? prop.key.value : '';
+                    if (keyName !== 'prefix') continue;
+                    if (prop.value?.type === 'StringLiteral') prefix = prop.value.value;
+                    else if (prop.value?.type === 'TemplateLiteral' && prop.value.quasis?.length === 1) prefix = prop.value.quasis[0].value.raw;
+                    break;
+                }
+                if (prefix.startsWith('/')) mounts.push({ prefix, routerVar: pluginArg.name, importSource });
+                return;
+            }
             if (callee.property?.name !== 'use') return;
 
             const args = node.arguments ?? [];

@@ -982,6 +982,22 @@ module.exports = router;`;
             expect(Object.values(patched).map(a => a.route).sort()).toEqual(['/v1/auth/login', '/v1/users/:userId']);
         });
 
+        // F15 (2026-12-28): Fastify plugins registered from ANOTHER file with a
+        // prefix. The same-file form was already handled by detectApis.
+        it('applies a Fastify register(importedPlugin, { prefix }) to the plugin file', () => {
+            const fileContents = new Map([
+                ['apps/api/src/server.ts', "import Fastify from 'fastify';\nimport { invoiceRoutes } from './routes/invoices';\nconst app = Fastify();\napp.register(invoiceRoutes, { prefix: '/invoices' });\napp.get('/health', async () => ({ ok: true }));"],
+                ['apps/api/src/routes/invoices.ts', "export async function invoiceRoutes(app) {\n  app.get('/', async () => []);\n  app.get('/:id', async () => null);\n}"],
+            ]);
+            const apiIndex: Record<string, ApiRecord> = {
+                'GET:/::apps/api/src/routes/invoices.ts::anonymous@GET:/': makeApi('/', 'apps/api/src/routes/invoices.ts', 'anonymous@GET:/'),
+                'GET:/:id::apps/api/src/routes/invoices.ts::anonymous@GET:/:id': makeApi('/:id', 'apps/api/src/routes/invoices.ts', 'anonymous@GET:/:id'),
+                'GET:/health::apps/api/src/server.ts::anonymous@GET:/health': makeApi('/health', 'apps/api/src/server.ts', 'anonymous@GET:/health'),
+            };
+            const patched = applyMountPrefixes(apiIndex, fileContents, '/workspace');
+            expect(Object.values(patched).map(a => a.route).sort()).toEqual(['/health', '/invoices', '/invoices/:id']);
+        });
+
         it('leaves APIs untouched when no mount point targets their file', () => {
             const entryCode = `app.use('/api/todos', todoRouter);`; // todoRouter not imported
             const apiIndex: Record<string, ApiRecord> = {
