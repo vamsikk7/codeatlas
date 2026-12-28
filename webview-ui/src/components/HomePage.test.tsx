@@ -821,114 +821,28 @@ describe('HomePage', () => {
         });
     });
 
-    // ── Auth chip (browser view) — sign in / user chip + sign out ──
-    // Re-surfaced sign-in for the browser view (VSIX + MCP standalone). The chip
-    // is browser-mode only; the editor panel shows no auth affordance.
-    describe('auth chip (browser mode)', () => {
-        it('shows the Sign in button when unauthenticated; click posts codeatlas.login', () => {
+    // ── No account (fully local, ops D-1, 2026-12-28) ──
+    // CodeAtlas needs no sign-in. The browser view never dims cards, never
+    // prompts for an account, and shows no account chip, whatever the
+    // (legacy) isAuthenticated field says.
+    describe('no account required (browser mode)', () => {
+        it('diagram cards are enabled with no account', () => {
             render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: false })} />);
-            const btn = screen.getByTestId('ca-home-signin-btn');
-            expect(btn).toBeTruthy();
-            expect(screen.queryByTestId('ca-home-user-chip')).toBeNull();
-            expect(screen.queryByTestId('ca-home-signout-btn')).toBeNull();
-            fireEvent.click(btn);
-            expect((window as any).vscodeApi.postMessage).toHaveBeenCalledWith({ type: 'runCommand', command: 'codeatlas.login' });
+            expect((screen.getByText('System Design').closest('button') as HTMLButtonElement)?.disabled, 'diagram card enabled').toBeFalsy();
         });
 
-        it('shows the user chip + Sign out when authenticated; click posts codeatlas.logout', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: true, userFirstName: 'Ada', userEmail: 'ada@x.dev' })} />);
-            const chip = screen.getByTestId('ca-home-user-chip');
-            expect(chip.textContent).toContain('Ada');
-            expect(screen.queryByTestId('ca-home-signin-btn')).toBeNull();
-            const out = screen.getByTestId('ca-home-signout-btn');
-            fireEvent.click(out);
-            expect((window as any).vscodeApi.postMessage).toHaveBeenCalledWith({ type: 'runCommand', command: 'codeatlas.logout' });
-        });
-
-        it('renders neither chip nor sign-in/out in non-browser (editor) mode', () => {
-            render(<HomePage isBrowserMode={false} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: true, userFirstName: 'Ada' })} />);
-            expect(screen.queryByTestId('ca-home-user-chip')).toBeNull();
-            expect(screen.queryByTestId('ca-home-signin-btn')).toBeNull();
-            expect(screen.queryByTestId('ca-home-signout-btn')).toBeNull();
-        });
-
-        // Sign-in and sign-out must be MUTUALLY EXCLUSIVE — never both at once
-        // (a Sign out implies an active logged-in user).
-        it('never shows Sign in AND Sign out together (signed out)', () => {
+        it('shows no sign-in button, gate banner or account chip', () => {
             render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: false })} />);
-            expect(screen.queryByTestId('ca-home-signin-btn')).not.toBeNull();
-            expect(screen.queryByTestId('ca-home-signout-btn')).toBeNull();
-            expect(screen.queryByTestId('ca-home-user-chip')).toBeNull();
-        });
-        it('never shows Sign in AND Sign out together (signed in)', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: true, userFirstName: 'Ada' })} />);
-            expect(screen.queryByTestId('ca-home-signout-btn')).not.toBeNull();
-            expect(screen.queryByTestId('ca-home-user-chip')).not.toBeNull();
-            expect(screen.queryByTestId('ca-home-signin-btn')).toBeNull();
-        });
-
-        // FIRST-PAINT FLICKER GUARD: before workspaceInfo arrives, auth is
-        // UNKNOWN (wsInfo == null). We must show neither a chip nor a gate — the
-        // old code treated unknown as signed-out and flashed "Sign in" + the
-        // gate at a signed-in user for the duration of the WS handshake.
-        it('auth UNKNOWN (no workspaceInfo yet): shows NO auth chip at all', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={undefined} />);
-            expect(screen.queryByTestId('ca-home-signin-btn'), 'no Sign in flash').toBeNull();
-            expect(screen.queryByTestId('ca-home-signout-btn')).toBeNull();
-            expect(screen.queryByTestId('ca-home-user-chip')).toBeNull();
-        });
-
-        it('transitions unknown → signed-in on first workspaceInfo without a Sign in flash', () => {
-            // Real data flow: App owns wsInfo and passes a new prop when
-            // workspaceInfo lands. Unknown → signed-in must never pass through
-            // a "Sign in" render.
-            const { rerender } = render(<HomePage isBrowserMode={true} wsInfo={undefined} />);
-            expect(screen.queryByTestId('ca-home-signin-btn')).toBeNull();
-            rerender(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: true, userEmail: 'ada@x.dev' })} />);
-            expect(screen.queryByTestId('ca-home-user-chip')).not.toBeNull();
-            expect(screen.queryByTestId('ca-home-signin-btn')).toBeNull();
-        });
-    });
-
-    // Auth GATE — signed-out browser users may only init / re-sync; diagram / git /
-    // tool cards are disabled and a gate banner offers sign-in.
-    describe('auth gate (browser mode)', () => {
-        it('signed out: shows the gate banner (sign-in) + disables diagram cards', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: false })} />);
-            expect(screen.getByTestId('ca-home-auth-gate')).toBeDefined();
-            // The gate's Sign in button posts the login command.
-            fireEvent.click(screen.getByTestId('ca-home-gate-signin'));
-            expect((window as any).vscodeApi.postMessage).toHaveBeenCalledWith({ type: 'runCommand', command: 'codeatlas.login' });
-            // A diagram card is disabled while signed out.
-            expect((screen.getByText('System Design').closest('button') as HTMLButtonElement)?.disabled, 'diagram gated').toBe(true);
-        });
-
-        it('signed out: init / re-sync stay enabled (not gated)', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: false })} />);
-            // Re-sync + Re-initialize live in the Tools section (Power persona shows all).
-            const resync = screen.queryByText('Re-sync')?.closest('button') as HTMLButtonElement | undefined;
-            if (resync) expect(resync.disabled, 'Re-sync allowed signed-out').toBeFalsy();
-            const reinit = screen.queryByText('Re-initialize')?.closest('button') as HTMLButtonElement | undefined;
-            if (reinit) expect(reinit.disabled, 'Re-initialize allowed signed-out').toBeFalsy();
-        });
-
-        it('signed in: no gate banner + diagram cards enabled', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: true })} />);
             expect(screen.queryByTestId('ca-home-auth-gate')).toBeNull();
-            expect((screen.getByText('System Design').closest('button') as HTMLButtonElement)?.disabled).toBeFalsy();
+            expect(screen.queryByTestId('ca-home-signin-btn')).toBeNull();
+            expect(screen.queryByTestId('ca-home-signout-btn')).toBeNull();
+            expect(screen.queryByTestId('ca-home-user-chip')).toBeNull();
+            expect(screen.queryByText(/sign in/i)).toBeNull();
         });
 
-        it('non-browser (editor) mode: never gated even when signed out', () => {
-            render(<HomePage isBrowserMode={false} wsInfo={makeWsInfo({ initialized: true, isAuthenticated: false })} />);
-            expect(screen.queryByTestId('ca-home-auth-gate')).toBeNull();
-        });
-
-        // FIRST-PAINT FLICKER GUARD (gate side): before workspaceInfo arrives,
-        // auth is unknown — the gate banner must NOT flash. It appears only once
-        // we positively know the user is signed out.
-        it('auth UNKNOWN (no workspaceInfo yet): NO gate banner flash', () => {
-            render(<HomePage isBrowserMode={true} wsInfo={undefined} />);
-            expect(screen.queryByTestId('ca-home-auth-gate')).toBeNull();
+        it('shows no open-source interest banner (the project is already open source)', () => {
+            render(<HomePage isBrowserMode={true} wsInfo={makeWsInfo({ initialized: true })} />);
+            expect(screen.queryByTestId('ca-oss-banner')).toBeNull();
         });
     });
 });

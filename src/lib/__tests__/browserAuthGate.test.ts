@@ -1,42 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isAllowedWhenSignedOut, SIGNED_OUT_ALLOWED_COMMANDS, workspaceAuthFields } from '../browserAuthGate';
-
-describe('browserAuthGate — isAllowedWhenSignedOut', () => {
-    it('allows the connection handshake + sidebar data', () => {
-        expect(isAllowedWhenSignedOut({ type: 'ready' })).toBe(true);
-        expect(isAllowedWhenSignedOut({ type: 'requestExplorerData' })).toBe(true);
-    });
-
-    it('allows ONLY the setup + auth + theme commands', () => {
-        for (const cmd of ['codeatlas.initializeWorkspaceVisuals', 'codeatlas.resyncEverything', 'codeatlas.rebuildCurrentFile', 'codeatlas.login', 'codeatlas.logout', 'codeatlas.lightMode', 'codeatlas.darkMode']) {
-            expect(isAllowedWhenSignedOut({ type: 'runCommand', command: cmd }), cmd).toBe(true);
-            expect(SIGNED_OUT_ALLOWED_COMMANDS.has(cmd)).toBe(true);
-        }
-    });
-
-    it('GATES diagram navigation while signed out', () => {
-        expect(isAllowedWhenSignedOut({ type: 'requestRoute' })).toBe(false);
-        expect(isAllowedWhenSignedOut({ type: 'openMicroserviceDiagram' })).toBe(false);
-        expect(isAllowedWhenSignedOut({ type: 'openMapDiagram' })).toBe(false);
-        expect(isAllowedWhenSignedOut({ type: 'openDomainDiagram' })).toBe(false);
-        expect(isAllowedWhenSignedOut({ type: 'requestTour' })).toBe(false);
-    });
-
-    it('GATES git + tool + api-testing commands while signed out', () => {
-        for (const cmd of ['codeatlas.analyzeImpact', 'codeatlas.showHealthReport', 'codeatlas.exportArchitectureDocs', 'codeatlas.timelineReplay', 'codeatlas.search', 'codeatlas.openApiExplorer', 'codeatlas.openGitDiff', 'codeatlas.loadCoverage']) {
-            expect(isAllowedWhenSignedOut({ type: 'runCommand', command: cmd }), cmd).toBe(false);
-        }
-        expect(isAllowedWhenSignedOut({ type: 'replayWorkingDiff' })).toBe(false);
-        expect(isAllowedWhenSignedOut({ type: 'sendRequest' })).toBe(false);
-        expect(isAllowedWhenSignedOut({ type: 'runChain' })).toBe(false);
-    });
-
-    it('gates unknown / malformed messages', () => {
-        expect(isAllowedWhenSignedOut({} as never)).toBe(false);
-        expect(isAllowedWhenSignedOut(null)).toBe(false);
-        expect(isAllowedWhenSignedOut({ type: 'runCommand' })).toBe(false); // no command
-    });
-});
+import { workspaceAuthFields } from '../browserAuthGate';
 
 describe('browserAuthGate — workspaceAuthFields (chip/gate ⟺ getUser invariant)', () => {
     // Regression guard for the VSIX bug where workspaceInfo sent a hardcoded

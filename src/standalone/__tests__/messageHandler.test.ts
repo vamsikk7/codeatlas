@@ -136,50 +136,29 @@ describe('standaloneMessageHandler — ready handshake', () => {
         expect(wsInfos.at(-1)?.isAuthenticated, 'chip flips to signed-out after logout').toBe(false);
     });
 
-    // Auth gate — signed-out browser users may only init / re-sync; diagram / git
-    // / tool messages are refused authoritatively with `signInRequired`.
-    describe('auth gate (browser view)', () => {
+    // Fully local (ops D-1, 2026-12-28): the browser view has no sign-in gate.
+    // A user with no account (no stored session) gets every diagram and tool.
+    // These tests wire a signed-OUT auth service on purpose: even when one is
+    // present, it must not decide what the user can see.
+    describe('no account required (browser view)', () => {
         const signedOutAuth = () => ({ getUser: () => null, checkAuth: async () => false, clearSession: vi.fn(), handleAuthCallback: async () => false });
-        const signedInAuth = () => ({ getUser: () => ({ userId: 'u1', email: 'a@b.co', verifiedAt: Date.now() }), checkAuth: async () => true, clearSession: vi.fn(), handleAuthCallback: async () => true });
         const withAuth = (d: ReturnType<typeof mkDeps>, auth: unknown) => createStandaloneMessageHandler({
             snapshotStore: d.snapshotStore, commentStore: d.commentStore,
             wsBridge: d.wsBridge, workspaceRoot: '/repo', log: () => {}, auth: auth as never,
         });
 
-        it('BLOCKS a diagram requestRoute while signed out (signInRequired, no navigateTo)', async () => {
+        it('loads a diagram route with no signed-in user', async () => {
             const d = mkDeps();
             await withAuth(d, signedOutAuth()).handle({ type: 'requestRoute', graphId: 'file:src/a.ts' }, 'c1');
-            expect(d.broadcasts.find(m => m.type === 'navigateTo'), 'diagram must NOT load signed out').toBeUndefined();
-            expect(d.sent.find(m => m.type === 'signInRequired'), 'signInRequired sent').toBeTruthy();
+            expect(d.sent.find(m => m.type === 'signInRequired'), 'no sign-in prompt').toBeUndefined();
+            expect(d.broadcasts.find(m => m.type === 'navigateTo'), 'diagram loads').toBeTruthy();
         });
 
-        it('BLOCKS a gated tool command while signed out', async () => {
+        it('runs a tool command with no signed-in user', async () => {
             const d = mkDeps();
             await withAuth(d, signedOutAuth()).handle({ type: 'runCommand', command: 'codeatlas.analyzeImpact' }, 'c1');
-            expect(d.sent.find(m => m.type === 'signInRequired')).toBeTruthy();
-        });
-
-        it('ALLOWS resync while signed out (no signInRequired)', async () => {
-            const d = mkDeps();
-            await withAuth(d, signedOutAuth()).handle({ type: 'runCommand', command: 'codeatlas.resyncEverything' }, 'c1');
-            expect(d.sent.find(m => m.type === 'signInRequired'), 'resync allowed signed-out').toBeUndefined();
-        });
-
-        it('does NOT gate when signed IN — diagram loads', async () => {
-            const d = mkDeps();
-            await withAuth(d, signedInAuth()).handle({ type: 'requestRoute', graphId: 'file:src/a.ts' }, 'c1');
-            expect(d.sent.find(m => m.type === 'signInRequired'), 'no gate when signed in').toBeUndefined();
-            expect(d.broadcasts.find(m => m.type === 'navigateTo'), 'diagram loads when signed in').toBeTruthy();
-        });
-
-        it('does NOT gate when NO auth service is wired (legacy/test harness)', async () => {
-            const d = mkDeps();
-            const h = createStandaloneMessageHandler({
-                snapshotStore: d.snapshotStore, commentStore: d.commentStore,
-                wsBridge: d.wsBridge, workspaceRoot: '/repo', log: () => {},
-            });
-            await h.handle({ type: 'requestRoute', graphId: 'file:src/a.ts' }, 'c1');
             expect(d.sent.find(m => m.type === 'signInRequired')).toBeUndefined();
+            expect(d.sent.find(m => m.type === 'clientToast' && /sign in/i.test(String(m.message)))).toBeUndefined();
         });
     });
 });

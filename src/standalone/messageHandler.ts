@@ -43,7 +43,7 @@ import { openInEditor } from './editorOpener';
 import type { SettingsResolver } from './settings';
 import type { SecretsStore } from './secrets';
 import type { StandaloneClerkAuth } from './clerkAuth';
-import { isAllowedWhenSignedOut, workspaceAuthFields, type WorkspaceAuthFields } from '../lib/browserAuthGate';
+import { workspaceAuthFields, type WorkspaceAuthFields } from '../lib/browserAuthGate';
 import { createMessageRouter } from '../handlers/messageRouter';
 import { registerCommentHandlers } from '../handlers/commentHandlers';
 import { registerAiReviewHandlers } from '../handlers/aiReviewHandlers';
@@ -157,15 +157,8 @@ export function createStandaloneMessageHandler(deps: StandaloneHandlerDeps): Sta
     async function handle(msg: any, clientId: string): Promise<void> {
         if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
 
-        // Auth gate — block diagram/git/tool messages while signed out (only
-        // init/re-init/resync + sign-in are allowed). Authoritative: enforced
-        // here regardless of what the webview UI shows. Only active when an auth
-        // service is wired (the real server); the test harness omits it.
-        if (deps.auth && !deps.auth.getUser() && !isAllowedWhenSignedOut(msg)) {
-            deps.wsBridge.sendTo?.(clientId, { type: 'signInRequired', action: msg.type === 'runCommand' ? msg.command : msg.type });
-            deps.wsBridge.sendTo?.(clientId, { type: 'clientToast', level: 'info', message: 'Sign in to view diagrams and use the tools — you can still initialize / re-sync while signed out.' });
-            return;
-        }
+        // No sign-in gate: CodeAtlas is fully local and needs no account
+        // (ops D-1, 2026-12-28). Every message is handled for every user.
 
         // #547: try the shared router first — if a migrated handler module
         // has registered this message type, it owns dispatch. Falls through

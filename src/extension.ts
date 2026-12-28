@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { isAllowedWhenSignedOut, workspaceAuthFields } from './lib/browserAuthGate';
+import { workspaceAuthFields } from './lib/browserAuthGate';
 import { SnapshotStore } from './core/storage/snapshotStore';
 import { AggregatorStore } from './core/storage/aggregatorStore';
 import { RepoStoreRegistry } from './core/storage/repoStoreRegistry';
@@ -2090,14 +2090,7 @@ export async function activate(context: vscode.ExtensionContext) {
         port: config.get<number>('browserPort', 7742),
         extensionPath: context.extensionPath,
         messageHandler: (msg, clientId) => {
-            // Auth gate (browser view :7742) — block diagram / git / tool messages
-            // while signed out; only init/re-init/resync + sign-in are allowed.
-            // Authoritative: enforced here regardless of what the webview renders.
-            if (authService && !authService.getUser() && !isAllowedWhenSignedOut(msg)) {
-                wsBridge?.sendTo(clientId, { type: 'signInRequired', action: msg.type === 'runCommand' ? msg.command : msg.type });
-                wsBridge?.sendTo(clientId, { type: 'clientToast', level: 'info', message: 'Sign in to view diagrams and use the tools — you can still initialize / re-sync while signed out.' });
-                return;
-            }
+            // No sign-in gate: the browser view needs no account (ops D-1).
             // Route browser messages through the same handler as webview panels.
             // Use ws: prefix so navigation responses route back via WsBridge.
             panelManager.routeMessage(msg, `ws:${clientId}`);

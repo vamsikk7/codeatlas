@@ -1,43 +1,11 @@
 /**
- * Auth gate for the LOCALHOST BROWSER VIEW (VSIX `:7742` + MCP standalone `:7842`
- * share the same webview). Single source of truth used by both handler paths.
+ * Auth fields carried on the `workspaceInfo` payload for the localhost browser
+ * view (VSIX `:7742` and the standalone `:7842`).
  *
- * When the user is SIGNED OUT, only workspace setup (initialize / re-initialize /
- * resync), sign-in/out, theme, and the initial `ready` handshake are allowed.
- * Diagram navigation (any layer), git/compare/branch/PR, and every analysis tool
- * (impact, export, health, AI review, search, timeline replay, NL query, API
- * testing …) are blocked until the user signs in.
- *
- * The stdio MCP tools are NOT gated by this — they never route through the
- * webview message handler.
+ * There is no sign-in gate any more: CodeAtlas is fully local and every screen
+ * works with no account (ops D-1, 2026-12-28). These fields only describe an
+ * optional stored session. They decide nothing about access.
  */
-
-export const SIGNED_OUT_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
-    'codeatlas.initializeWorkspaceVisuals',
-    'codeatlas.resyncEverything',
-    'codeatlas.rebuildCurrentFile',
-    'codeatlas.login',
-    'codeatlas.logout',
-    'codeatlas.lightMode',
-    'codeatlas.darkMode',
-]);
-
-/**
- * True if this inbound webview message may be processed while signed out.
- * Everything not explicitly allowed is gated.
- */
-export function isAllowedWhenSignedOut(msg: { type?: string; command?: string } | null | undefined): boolean {
-    switch (msg?.type) {
-        case 'ready':               // the home screen (init/resync/sign-in live here)
-            return true;
-        case 'requestExplorerData': // sidebar/home data for the home screen
-            return true;
-        case 'runCommand':          // only the setup + auth + theme commands
-            return !!msg.command && SIGNED_OUT_ALLOWED_COMMANDS.has(msg.command);
-        default:                    // requestRoute, git, tools, api-testing, … → gated
-            return false;
-    }
-}
 
 /** Minimal shape of a stored Clerk session, as read from either auth service. */
 export interface WorkspaceAuthUser {

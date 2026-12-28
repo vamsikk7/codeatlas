@@ -109,20 +109,17 @@ const WEBVIEW_PRESENT = fs.existsSync(path.join(WEBVIEW_DIST, 'index.html'));
         expect(wsInfo).toHaveProperty('apiCount');
     });
 
-    it('WS requestRoute is GATED when signed out (signInRequired, no navigateTo)', async () => {
-        // The integration server boots the real StandaloneClerkAuth with NO
-        // session in the test env → signed out → diagram navigation is gated.
-        // (Serving a diagram once signed IN is covered in messageHandler.test.ts.)
+    it('WS requestRoute loads a diagram with no account (fully local, ops D-1)', async () => {
+        // The integration server boots with NO stored session in the test env.
+        // There is no sign-in gate, so the diagram must load anyway.
         const messages = await wsRoundtrip(server.port,
-            [{ type: 'requestRoute', graphId: 'file:src/a.ts' }], 2,
+            [{ type: 'requestRoute', graphId: 'file:src/a.ts' }], 1,
         );
-        expect(messages.find(m => m.type === 'navigateTo'), 'diagram must NOT load signed out').toBeUndefined();
-        expect(messages.find(m => m.type === 'signInRequired'), 'signInRequired sent when gated').toBeTruthy();
+        expect(messages.find(m => m.type === 'signInRequired'), 'no sign-in prompt').toBeUndefined();
+        expect(messages.find(m => m.type === 'navigateTo'), 'diagram loads with no account').toBeTruthy();
     });
 
-    it('WS ready handshake is ALLOWED signed out (home screen still loads)', async () => {
-        // `ready` is on the signed-out allow-list — the home screen (where you
-        // sign in / initialize / re-sync) must render even when gated.
+    it('WS ready handshake loads the home screen with no account', async () => {
         const messages = await wsRoundtrip(server.port, [{ type: 'ready' }], 3);
         expect(messages.find(m => m.type === 'capabilities'), 'capabilities still sent signed-out').toBeTruthy();
         expect(messages.find(m => m.type === 'workspaceInfo'), 'workspaceInfo still sent signed-out').toBeTruthy();

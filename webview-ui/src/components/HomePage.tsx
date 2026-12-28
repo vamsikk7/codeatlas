@@ -7,7 +7,6 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import PersonaSelector from './PersonaSelector';
-import { OssInterestBanner } from './OssInterestBanner';
 import { usePersona, type Persona } from '../state/personaStore';
 import { formatAppVersion, type WorkspaceInfo } from '../App';
 import type { LlmConfigPayload } from './llmConfig';
@@ -316,19 +315,6 @@ function Card({ card }: { card: CommandCard }) {
  *   - PM:     high-level only — no API list, no sequence, no flow.
  *   - Power:  unfiltered.
  */
-// Auth gate (browser view) — when SIGNED OUT, only workspace-setup + theme cards
-// stay active; every diagram / git / analysis-tool card is disabled and re-routes
-// to sign-in. Mirrors the server-side allow-list in `src/lib/browserAuthGate.ts`
-// (the server is authoritative; this is the matching UX). Titles here map to the
-// allowed commands there: initialize/resync/rebuild + theme.
-const SIGNED_OUT_ALLOWED_CARDS: ReadonlySet<string> = new Set([
-    'Re-initialize', 'Re-sync', 'Light Mode', 'Dark Mode',
-]);
-function gateCardsWhenSignedOut(cards: CommandCard[], authGated: boolean, onGated: () => void): CommandCard[] {
-    if (!authGated) return cards;
-    return cards.map((c) => SIGNED_OUT_ALLOWED_CARDS.has(c.title) ? c : { ...c, disabled: true, action: onGated });
-}
-
 function filterDiagramsByPersona(cards: CommandCard[], persona: Persona): CommandCard[] {
     if (persona === 'power') return cards;
     const HIGH_LEVEL_TITLES = new Set([
@@ -940,18 +926,6 @@ export default function HomePage({ isBrowserMode, onNavigateDiagram, wsInfo: wsI
         openScopePicker, isMultiRepoWorkspace,
     );
 
-    // Auth gate: in the browser view, a signed-out user may only initialize /
-    // re-sync (+ sign in + toggle theme). Everything else is disabled and prompts
-    // sign-in. The server enforces this authoritatively; this is the UX.
-    //
-    // `authResolved` gates the FLICKER, not the user: before the WS handshake
-    // completes `wsInfo` is undefined (auth UNKNOWN). Treating unknown as
-    // signed-out flashed the gate banner + "Sign in" on first paint for a
-    // signed-in user, then flipped to the user chip once workspaceInfo landed.
-    // We show neither the gate nor the sign-in/out chip until auth is known.
-    const authResolved = wsInfo != null;
-    const authGated = isBrowserMode && authResolved && !wsInfo?.isAuthenticated;
-    const promptSignIn = useCallback(() => runCommand('codeatlas.login', 'Sign in'), [runCommand]);
 
     // #544 — support button mailto. Pre-fills subject + body so the user
     // can drop straight into the message without copying diagnostics by hand.
@@ -1017,61 +991,6 @@ export default function HomePage({ isBrowserMode, onNavigateDiagram, wsInfo: wsI
                         )}
                     </div>
                 )}
-                {/* Sign-in / signed-in user chip (browser view). Re-surfaced so
-                    users can log in and see their account; opens the dashboard
-                    /auth flow via the host `codeatlas.login` command. Hidden until
-                    auth is resolved so we never flash "Sign in" at a signed-in
-                    user (or vice-versa) on first paint. */}
-                {isBrowserMode && authResolved && (
-                    <div style={{ marginTop: 8 }}>
-                        {wsInfo?.isAuthenticated ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                                <span
-                                    data-testid="ca-home-user-chip"
-                                    title={wsInfo.userEmail}
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '3px 10px', borderRadius: 999, border: '1px solid rgba(139,92,246,0.30)', background: 'rgba(139,92,246,0.07)' }}
-                                >
-                                    👤 {wsInfo.userFirstName || wsInfo.userEmail || 'Signed in'}
-                                </span>
-                                <button
-                                    data-testid="ca-home-signout-btn"
-                                    onClick={() => runCommand('codeatlas.logout', 'Sign out')}
-                                    style={{ fontSize: 11, padding: '2px 9px', borderRadius: 999, border: '1px solid rgba(148,163,184,0.35)', background: 'transparent', cursor: 'pointer', color: 'inherit', opacity: 0.75 }}
-                                >
-                                    Sign out
-                                </button>
-                            </span>
-                        ) : (
-                            <button
-                                data-testid="ca-home-signin-btn"
-                                onClick={() => runCommand('codeatlas.login', 'Sign in')}
-                                style={{ fontSize: 12, padding: '3px 12px', borderRadius: 999, border: '1px solid rgba(139,92,246,0.35)', background: 'rgba(139,92,246,0.10)', cursor: 'pointer', color: 'inherit' }}
-                            >
-                                Sign in
-                            </button>
-                        )}
-                    </div>
-                )}
-                {/* Auth gate — signed-out browser users must sign in to view
-                    diagrams / use tools; only initialize + re-sync stay available. */}
-                {authGated && (
-                    <div
-                        data-testid="ca-home-auth-gate"
-                        style={{ marginTop: 10, padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(139,92,246,0.30)', background: 'rgba(139,92,246,0.07)', fontSize: 12, maxWidth: 620, lineHeight: 1.5 }}
-                    >
-                        🔒 <strong>Sign in to view your diagrams and use the tools.</strong> You can still initialize / re-sync your workspace while signed out.
-                        <button
-                            data-testid="ca-home-gate-signin"
-                            onClick={promptSignIn}
-                            style={{ marginLeft: 8, fontSize: 12, padding: '2px 10px', borderRadius: 999, border: '1px solid rgba(139,92,246,0.35)', background: 'rgba(139,92,246,0.12)', cursor: 'pointer', color: 'inherit' }}
-                        >
-                            Sign in
-                        </button>
-                    </div>
-                )}
-                {/* Open-source-interest banner — browser view only (MCP build has
-                    no editor notification). Registration + login live on the dashboard. */}
-                {isBrowserMode && <OssInterestBanner />}
             </div>
 
             {/* Init Progress — #918: named phase breadcrumb + rough ETA, not a bare bar. */}
@@ -1387,10 +1306,10 @@ export default function HomePage({ isBrowserMode, onNavigateDiagram, wsInfo: wsI
                         diagrams (Knowledge Map / Domains / System Design /
                         Feature Areas / Tour). Junior persona keeps the
                         same plus L2b (API List). Power persona shows all. */}
-                    <CardGrid cards={gateCardsWhenSignedOut(filterDiagramsByPersona(commands.diagrams, persona), authGated, promptSignIn)} />
+                    <CardGrid cards={filterDiagramsByPersona(commands.diagrams, persona)} />
 
                     <SectionLabel label="Git & Diff" />
-                    <CardGrid cards={gateCardsWhenSignedOut(commands.git, authGated, promptSignIn)} />
+                    <CardGrid cards={commands.git} />
 
                     {/* Issue #706 — Tools section hidden for Junior persona
                         (Re-init / Re-sync / Impact / Export / Coverage etc.
@@ -1398,7 +1317,7 @@ export default function HomePage({ isBrowserMode, onNavigateDiagram, wsInfo: wsI
                     {persona !== 'junior' && (
                         <>
                             <SectionLabel label="Tools" />
-                            <CardGrid cards={gateCardsWhenSignedOut(commands.tools, authGated, promptSignIn)} />
+                            <CardGrid cards={commands.tools} />
                         </>
                     )}
                 </div>

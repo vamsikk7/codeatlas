@@ -802,15 +802,6 @@ function App() {
     const showHomeRef = useRef(showHome);
     useEffect(() => { showHomeRef.current = showHome; }, [showHome]);
 
-    // Auth gate — a signed-out browser session may not view diagrams; force the
-    // home screen (which renders the sign-in gate) whenever we're not
-    // authenticated, so a diagram can't stay on screen after sign-out / on a
-    // signed-out load. The server also refuses gated messages authoritatively.
-    useEffect(() => {
-        const isBrowser = !!(window as { __codeAtlasBrowserMode?: boolean }).__codeAtlasBrowserMode;
-        if (isBrowser && wsInfo && !wsInfo.isAuthenticated) setShowHome(true);
-    }, [wsInfo]);
-
     // Listen for WebSocket connection state changes from `wsBridge.ts`. The
     // bridge emits a `ws-status` CustomEvent on every transition; surfacing
     // the state in a banner gives the browser-mode user clear feedback
@@ -1095,13 +1086,6 @@ function App() {
         const handleMessage = (event: MessageEvent) => {
             const message = event.data;
             switch (message.type) {
-                case 'signInRequired': {
-                    // Server refused a gated action (diagram / git / tool) because
-                    // we're signed out — bounce back to the home screen, which
-                    // shows the sign-in gate. The accompanying clientToast explains why.
-                    setShowHome(true);
-                    return;
-                }
                 case 'navigateTo': {
                     // BUG-EXPLORE-6: a playing tour auto-advances by requesting each
                     // step's graph; if this navigateTo is for a graph the tour did NOT
