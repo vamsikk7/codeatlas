@@ -1,0 +1,1 @@
+{ "name": "api", "version": "1.0.0", "dependencies": { "fastify": "^4.28.0", "@acme/db": "workspace:*", "bullmq": "^5.0.0" } }

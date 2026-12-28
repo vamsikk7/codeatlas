@@ -1,0 +1,1 @@
+{ "name": "mono-nx-polyglot", "private": true, "devDependencies": { "nx": "^19.0.0" } }
