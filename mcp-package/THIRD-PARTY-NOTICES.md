@@ -82,5 +82,5 @@ licenses is in `package-lock.json`, `webview-ui/package-lock.json`, and
 ## Reporting an error
 
 Attribution mistakes are corrected without argument. Open an issue at
-https://github.com/vamsikk7/codeatlas/issues, or use the private channel in
-[SECURITY.md](SECURITY.md) if you would rather not do so publicly.
+https://github.com/vamsikk7/codeatlas/issues, or email `vamsi.iiita@gmail.com`
+if you would rather not do so publicly.
