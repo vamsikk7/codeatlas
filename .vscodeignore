@@ -40,6 +40,7 @@ _probe*
 
 # E2E tests (Playwright — dev only, not needed at runtime)
 e2e/**
+qa/**
 
 # Standalone MCP npm package — published separately via @codeatlas/mcp on npm.
 # Contains .npmrc with publish token; must not ship inside the VSIX.
