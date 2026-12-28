@@ -119,6 +119,87 @@ describe('getFunctionSource', () => {
     });
 });
 
+// F14 (2026-12-28): list_entrypoints hands an agent (filePath, handlerName), and
+// get_function_source must resolve that pair. The QA probe found it failing in 9
+// of 15 workspaces: class methods stored class-qualified (Spring, Rails, Nest,
+// ASP.NET), handlers living in an imported module (Express), handlers in another
+// file with no import (Vapor), and anonymous closures (Laravel, Ktor).
+describe('getFunctionSource — resolving entry-point handlers (F14)', () => {
+    const fn = (name: string, start: number, end: number) => ({ name, kind: 'function' as const, span: { start, end }, signature: `${name}()`, bodyText: '', stableKey: name });
+    const file = (path: string, functions: any[], imports: any[] = []) => ({ path, hash: path, mtime: 0, symbols: { functions, variables: [], imports } });
+    const snap = (files: Record<string, any>, apiIndex: Record<string, any> = {}): Snapshot =>
+        ({ files, apiIndex, graphs: {} } as unknown as Snapshot);
+
+    it('resolves a bare method name to its class-qualified symbol in the same file', () => {
+        const s = snap({ 'WelcomeController.java': file('WelcomeController.java', [fn('WelcomeController', 0, 0), fn('WelcomeController.welcome', 10, 40)]) });
+        const r = getFunctionSource(s, 'WelcomeController.java', 'welcome', () => 'x'.repeat(10) + 'String welcome() { return "welcome"; }');
+        expect(r?.name).toBe('WelcomeController.welcome');
+        expect(r?.resolvedVia).toBe('class-member');
+    });
+
+    it('follows the route file\'s relative import to the module that defines the handler', () => {
+        const s = snap({
+            'src/routes/users.js': file('src/routes/users.js', [], [{ source: '../controllers/users', specifiers: [{ local: 'usersController', imported: 'usersController' }], span: { start: 0, end: 0 }, stableKey: 'i' }]),
+            'src/controllers/users.js': file('src/controllers/users.js', [fn('deleteUser', 0, 30)]),
+        });
+        const r = getFunctionSource(s, 'src/routes/users.js', 'deleteUser', () => 'function deleteUser(req, res) {}');
+        expect(r?.filePath).toBe('src/controllers/users.js');
+        expect(r?.resolvedVia).toBe('import');
+    });
+
+    it('falls back to the one function in the workspace with that name', () => {
+        const s = snap({
+            'Sources/App/routes.swift': file('Sources/App/routes.swift', [fn('routes', 0, 10)]),
+            'Sources/App/Controllers/TodoController.swift': file('Sources/App/Controllers/TodoController.swift', [fn('TodoController.delete', 0, 20)]),
+        });
+        const r = getFunctionSource(s, 'Sources/App/routes.swift', 'delete', () => 'func delete(req: Request)');
+        expect(r?.filePath).toBe('Sources/App/Controllers/TodoController.swift');
+        expect(r?.resolvedVia).toBe('workspace-unique');
+    });
+
+    it('does not guess when several workspace functions share the name', () => {
+        const s = snap({
+            'a/routes.swift': file('a/routes.swift', []),
+            'a/X.swift': file('a/X.swift', [fn('X.delete', 0, 5)]),
+            'a/Y.swift': file('a/Y.swift', [fn('Y.delete', 0, 5)]),
+        });
+        expect(getFunctionSource(s, 'a/routes.swift', 'delete', () => 'zzzzz')).toBeNull();
+    });
+
+    // Java/Ruby/C#/Swift symbols arrive with an empty span ({0,0}); slicing it
+    // returned an empty `source` even when the symbol was found.
+    it('locates a symbol with an empty span by its signature and returns the real body', () => {
+        const java = 'package x;\n\n@Controller\nclass WelcomeController {\n\n\t@GetMapping("/")\n\tpublic String welcome() {\n\t\treturn "welcome";\n\t}\n\n}\n';
+        const s = snap({ 'WelcomeController.java': file('WelcomeController.java', [{ ...fn('WelcomeController.welcome', 0, 0), signature: '@GetMapping("/")\nString welcome()' }]) });
+        const r = getFunctionSource(s, 'WelcomeController.java', 'welcome', () => java);
+        expect(r?.source).toContain('return "welcome";');
+        expect(r?.source.trim().endsWith('}')).toBe(true);
+        expect(r?.lineRange?.startLine).toBe(7);
+    });
+
+    it('locates an empty-span symbol whose stored signature omits the parameters (Swift)', () => {
+        const swift = 'final class TodoController {\n    func index(_ req: Request) throws -> Future<[Todo]> {\n        return Todo.query(on: req).all()\n    }\n\n    func delete(_ req: Request) throws -> Future<HTTPStatus> {\n        return req.parameters.next(Todo.self).flatMap { todo in\n            return todo.delete(on: req)\n        }.transform(to: .ok)\n    }\n}\n';
+        const s = snap({ 'TodoController.swift': file('TodoController.swift', [{ ...fn('TodoController.delete', 0, 0), signature: 'func delete()' }]) });
+        const r = getFunctionSource(s, 'TodoController.swift', 'delete', () => swift);
+        expect(r?.source).toContain('func delete(_ req: Request)');
+        expect(r?.source).toContain('.transform(to: .ok)');
+        expect(r?.source).not.toContain('func index');
+    });
+
+    it('returns the closure body for an anonymous handler from its API anchor', () => {
+        const php = "<?php\nRoute::get('/', function () {\n    return view('welcome');\n});\n";
+        const start = php.indexOf('Route::get');
+        const s = snap(
+            { 'routes/web.php': file('routes/web.php', []) },
+            { 'GET:/::routes/web.php::anonymous@GET:/': { apiId: 'GET:/::routes/web.php::anonymous@GET:/', method: 'GET', route: '/', handlerName: 'anonymous@GET:/', filePath: 'routes/web.php', anchor: { filePath: 'routes/web.php', span: { start, end: start + 1 } } } },
+        );
+        const r = getFunctionSource(s, 'routes/web.php', 'anonymous@GET:/', () => php);
+        expect(r?.resolvedVia).toBe('anchor');
+        expect(r?.source).toContain("return view('welcome');");
+        expect(r?.source.trim().endsWith('}')).toBe(true);
+    });
+});
+
 describe('getApiSurfaceDiff', () => {
     it('reports added/removed/contractChanges between snapshots', () => {
         const working = makeSnapshot();

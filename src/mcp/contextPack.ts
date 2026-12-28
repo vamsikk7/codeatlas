@@ -14,6 +14,7 @@
  */
 import type { Snapshot, ApiRecord, FeatureCluster, DiagramGraph, GraphNode, HealthReport } from '../core/graph/graphTypes';
 import { unifiedDiffWindow } from '../core/diff/lineDiff';
+import { importedModuleFiles } from '../core/analysis/moduleImports';
 
 // ─── Entry-point catalogue ──────────────────────────────────────────────────
 
@@ -666,6 +667,14 @@ export interface FunctionSource {
     source: string;
     /** Approximate line range (1-indexed) for IDE-style links. */
     lineRange?: { startLine: number; endLine: number };
+    /**
+     * F14: how the requested (filePath, symbolName) was matched, when it was not
+     * an exact symbol in that file: 'class-member' (bare method name → its
+     * class-qualified symbol), 'import' (defined in a module the file imports),
+     * 'workspace-unique' (the only function with that name in the workspace),
+     * 'anchor' (an anonymous handler, sliced from its route registration).
+     */
+    resolvedVia?: 'class-member' | 'import' | 'workspace-unique' | 'anchor';
 }
 
 /**
@@ -679,10 +688,65 @@ export function getFunctionSource(
     symbolName: string,
     resolveContent: (path: string) => string | undefined,
 ): FunctionSource | null {
-    const file = snapshot.files?.[filePath];
-    if (!file) return null;
-    const fn = file.symbols?.functions?.find((f) => f.name === symbolName);
-    if (!fn) return null;
+    if (!snapshot.files?.[filePath]) return null;
+
+    type Fn = NonNullable<NonNullable<Snapshot['files'][string]['symbols']>['functions']>[number];
+    const leafOf = (name: string) => name.split(/[.#]|::/).pop() ?? name;
+    const functionsIn = (fp: string): Fn[] => snapshot.files?.[fp]?.symbols?.functions ?? [];
+    const exactIn = (fp: string) => functionsIn(fp).find((f) => f.name === symbolName);
+    const leafIn = (fp: string) => {
+        const hits = functionsIn(fp).filter((f) => f.kind !== 'class' && f.name !== symbolName && leafOf(f.name) === symbolName);
+        return hits.length === 1 ? hits[0] : undefined;
+    };
+
+    // 1. Exact symbol in the requested file.
+    const exact = exactIn(filePath);
+    if (exact) return sliceFunction(filePath, exact, resolveContent);
+    // 2. Class-qualified method in the same file (`welcome` → `WelcomeController.welcome`).
+    const member = leafIn(filePath);
+    if (member) return { ...sliceFunction(filePath, member, resolveContent), resolvedVia: 'class-member' };
+    // 3. Defined in a module the file imports (Express route → controller module).
+    for (const target of importedModuleFiles(snapshot, filePath)) {
+        const hit = exactIn(target) ?? leafIn(target);
+        if (hit) return { ...sliceFunction(target, hit, resolveContent), resolvedVia: 'import' };
+    }
+    // 4. Anonymous handler: slice the closure from its API registration anchor.
+    if (symbolName.startsWith('anonymous@')) {
+        const api = Object.values(snapshot.apiIndex ?? {}).find((a) => a.filePath === filePath && a.handlerName === symbolName);
+        const content = resolveContent(filePath);
+        const start = api?.anchor?.span?.start;
+        if (content && typeof start === 'number') {
+            const end = closureEnd(content, start);
+            if (end > start) {
+                const source = content.slice(start, end);
+                const startLine = (content.slice(0, start).match(/\n/g)?.length ?? 0) + 1;
+                return {
+                    filePath, name: symbolName, kind: 'function', signature: source.split('\n')[0].trim(),
+                    span: { start, end }, source,
+                    lineRange: { startLine, endLine: startLine + (source.match(/\n/g)?.length ?? 0) },
+                    resolvedVia: 'anchor',
+                };
+            }
+        }
+        return null;
+    }
+    // 5. Last resort: the ONE function in the workspace with this (leaf) name.
+    //    Ambiguous names return null rather than a guess.
+    const matches: Array<{ fp: string; fn: Fn }> = [];
+    for (const fp of Object.keys(snapshot.files)) {
+        for (const f of functionsIn(fp)) {
+            if (f.kind !== 'class' && (f.name === symbolName || leafOf(f.name) === symbolName)) matches.push({ fp, fn: f });
+        }
+    }
+    if (matches.length === 1) return { ...sliceFunction(matches[0].fp, matches[0].fn, resolveContent), resolvedVia: 'workspace-unique' };
+    return null;
+}
+
+function sliceFunction(
+    filePath: string,
+    fn: { name: string; kind: FunctionSource['kind']; signature?: string; bodyText?: string; span: { start: number; end: number } },
+    resolveContent: (path: string) => string | undefined,
+): FunctionSource {
     const content = resolveContent(filePath);
     if (!content) {
         // Fall back to stored bodyText so the caller still gets the body even
@@ -691,25 +755,115 @@ export function getFunctionSource(
             filePath,
             name: fn.name,
             kind: fn.kind,
-            signature: fn.signature,
+            signature: fn.signature ?? '',
             span: fn.span,
             source: `${fn.signature} {\n${fn.bodyText}\n}`,
         };
     }
-    const source = content.slice(fn.span.start, fn.span.end);
+    // Some parsers (Java, Ruby, C#, Swift) store an empty span ({0,0}); find the
+    // declaration by its signature instead of returning an empty slice (F14).
+    const span = fn.span.end > fn.span.start ? fn.span : (locateBySignature(content, fn.signature ?? '') ?? fn.span);
+    const source = content.slice(span.start, span.end);
     // Best-effort line range — count newlines in the preceding chunk.
-    const before = content.slice(0, fn.span.start);
+    const before = content.slice(0, span.start);
     const startLine = (before.match(/\n/g)?.length ?? 0) + 1;
     const endLine = startLine + (source.match(/\n/g)?.length ?? 0);
     return {
         filePath,
         name: fn.name,
         kind: fn.kind,
-        signature: fn.signature,
-        span: fn.span,
+        signature: fn.signature ?? '',
+        span,
         source,
         lineRange: { startLine, endLine },
     };
+}
+
+/**
+ * Span of a declaration found by its signature's last line (`String welcome()`
+ * is found inside `public String welcome() {`). The block runs to the matching
+ * `}` for brace languages, or by indentation (plus a closing `end`) for Ruby
+ * and Python. Returns null when the signature is not in the content.
+ */
+function locateBySignature(content: string, signature: string): { start: number; end: number } | null {
+    let key = signature.split('\n').map((l) => l.trim()).filter(Boolean).pop();
+    if (!key) return null;
+    let at = content.indexOf(key);
+    if (at === -1 && key.includes('(')) {
+        // Some parsers store the signature without its parameters (Swift:
+        // `func delete()` for `func delete(_ req: Request) throws -> …`). Match the
+        // declaration head up to the `(` as a whole word instead.
+        const head = key.slice(0, key.indexOf('(')).trim();
+        const m = head ? new RegExp(`(^|[^\\w.])${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`, 'm').exec(content) : null;
+        if (m) { at = m.index + m[1].length; key = head; }
+    }
+    if (at === -1) return null;
+    const start = content.lastIndexOf('\n', at) + 1;
+    const lineEnd = content.indexOf('\n', at) === -1 ? content.length : content.indexOf('\n', at);
+    // Brace block: an opening `{` on the declaration line or the next line.
+    const nextLineEnd = content.indexOf('\n', lineEnd + 1) === -1 ? content.length : content.indexOf('\n', lineEnd + 1);
+    const brace = content.indexOf('{', at + key.length);
+    if (brace !== -1 && brace <= nextLineEnd && !content.slice(at + key.length, brace).includes(';')) {
+        const end = balancedBlockEnd(content, brace);
+        if (end > brace) return { start, end };
+    }
+    // Indentation block (Ruby `def … end`, Python `def …:`).
+    const indentOf = (line: string) => line.length - line.trimStart().length;
+    const lines = content.slice(start).split('\n');
+    const baseIndent = indentOf(lines[0]);
+    let offset = lines[0].length + 1;
+    for (let i = 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (line.trim() === '' || indentOf(line) > baseIndent) { offset += line.length + 1; continue; }
+        if (line.trim() === 'end' && indentOf(line) === baseIndent) offset += line.length;
+        break;
+    }
+    return { start, end: Math.min(content.length, start + offset) };
+}
+
+/** Offset just past the `}` that closes the `{` at `open`; string literals are skipped. */
+function balancedBlockEnd(content: string, open: number): number {
+    let depth = 0;
+    let quote: string | null = null;
+    const limit = Math.min(content.length, open + 50_000);
+    for (let j = open; j < limit; j++) {
+        const ch = content[j];
+        if (quote) { if (ch === '\\') { j++; continue; } if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '{') depth++;
+        else if (ch === '}') { depth--; if (depth === 0) return j + 1; }
+    }
+    return open;
+}
+
+/**
+ * End offset of the closure registered at `start` (e.g. `Route::get('/', function () { … });`
+ * or Ktor `delete("/x/{id}") { … }`): skip the registration's argument list, then
+ * balance the first `{ … }` block after it. Braces inside string literals are
+ * ignored. Returns `start` when no balanced block is found within 20k chars.
+ */
+function closureEnd(content: string, start: number): number {
+    const limit = Math.min(content.length, start + 20_000);
+    let i = start;
+    let parenDepth = 0;
+    let sawParen = false;
+    let quote: string | null = null;
+    // Pass the call's own `( … )` argument list first, so a route like "/x/{id}"
+    // is not mistaken for the body.
+    for (; i < limit; i++) {
+        const ch = content[i];
+        if (quote) { if (ch === '\\') { i++; continue; } if (ch === quote) quote = null; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(') { parenDepth++; sawParen = true; continue; }
+        if (ch === ')') { parenDepth--; if (sawParen && parenDepth === 0) { i++; break; } continue; }
+        if (ch === '{' && parenDepth > 0) break; // closure inside the argument list (PHP, JS)
+        if (ch === '{' && parenDepth === 0) break; // trailing lambda (Ktor, Swift)
+    }
+    // Balance the first block from here.
+    const open = content.indexOf('{', i - (content[i - 1] === '{' ? 1 : 0));
+    if (open === -1 || open >= limit) return start;
+    const close = balancedBlockEnd(content, open);
+    return close > open ? close : start;
 }
 
 // ─── Tier 1: API surface diff ──────────────────────────────────────────────

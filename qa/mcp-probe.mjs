@@ -112,7 +112,13 @@ async function probe(workspace) {
         await call('get_entrypoint_pack', { method: first.method, route: first.route });
         const fp = first.filePath ?? first.file ?? first.anchor?.filePath;
         const fn = first.handlerName ?? first.handler ?? first.symbol;
-        if (fp && fn) await call('get_function_source', { filePath: fp, symbolName: String(fn).split('.').pop() });
+        if (fp && fn) {
+            const src = await call('get_function_source', { filePath: fp, symbolName: String(fn).split('.').pop() });
+            const last = calls[calls.length - 1];
+            last.resolvedVia = src.json?.resolvedVia ?? (src.ok ? 'exact' : undefined);
+            last.resolvedFile = src.json?.filePath;
+            last.firstLine = String(src.json?.source ?? '').split('\n')[0].slice(0, 100);
+        }
         if (fp) {
             await call('get_impact_analysis', { filePaths: [fp] });
             await call('pre_edit_brief', { filePath: fp });
