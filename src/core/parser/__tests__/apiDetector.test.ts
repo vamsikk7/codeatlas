@@ -837,6 +837,25 @@ export default Router().use(a).use(b);
         });
     });
 
+    // F17 (2026-12-28): handlers imported by destructuring a require() were
+    // treated as opaque runtime values and the routes dropped. The regex
+    // fallback then surfaced them with handlerName 'express'.
+    it('keeps routes whose handlers are destructured from a require()', () => {
+        const code = [
+            "const express = require('express');",
+            "const { listOrders, cancelOrder } = require('../controllers/orders');",
+            'const router = express.Router();',
+            "router.get('/', listOrders);",
+            "router.delete('/:id', cancelOrder);",
+            'module.exports = router;',
+        ].join('\n');
+        const apis = detectApis(code, 'src/routes/orders.js');
+        expect(apis.map(a => `${a.method} ${a.route} ${a.handlerName}`).sort()).toEqual([
+            'DELETE /:id cancelOrder',
+            'GET / listOrders',
+        ]);
+    });
+
     describe('applyMountPrefixes', () => {
         const makeApi = (route: string, filePath: string, handlerName: string): ApiRecord => ({
             apiId: `GET:${route}::${filePath}::${handlerName}`,

@@ -585,8 +585,9 @@ function isOpaqueExternalConst(traversalPath: any, name: string): boolean {
                 }
             }
             // `const x = factoryCall(...)` where factoryCall is imported — also
-            // opaque (we can't see inside the factory).
-            if (init.type === 'CallExpression' && init.callee?.type === 'Identifier') {
+            // opaque (we can't see inside the factory). A `require('…')` is a
+            // module import, not a factory (F17).
+            if (init.type === 'CallExpression' && init.callee?.type === 'Identifier' && init.callee.name !== 'require') {
                 opaque = true;
             }
         }
@@ -607,7 +608,11 @@ function isOpaqueExternalConst(traversalPath: any, name: string): boolean {
                     break;
                 }
             }
-            if (init?.type === 'CallExpression' && init.callee?.type === 'Identifier') {
+            // F17 (2026-12-28): `const { handler } = require('../controllers/x')`
+            // binds a real function from another module. It is an import, not an
+            // opaque factory value; dropping the route here lost every handler
+            // imported by destructuring.
+            if (init?.type === 'CallExpression' && init.callee?.type === 'Identifier' && init.callee.name !== 'require') {
                 opaque = true;
                 break;
             }
