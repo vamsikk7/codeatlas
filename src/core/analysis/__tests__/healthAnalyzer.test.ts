@@ -73,6 +73,54 @@ describe('analyzeHealth — dead functions: test files excluded (BUG-POLAR-22)',
     });
 });
 
+// F7 (2026-12-28): the js-express corpus repo reported all 30 controller
+// handlers as dead. Routes reference them through a module object:
+//   const authController = require('../../controllers/auth.controller');
+//   router.post('/login', validate(...), authController.login);
+// The API record stores handlerName 'login' against the ROUTE file, so neither
+// the exact nor the basename key matched the controller's call-graph node.
+describe('analyzeHealth — dead functions: handlers reached through an imported module (F7)', () => {
+    const routeFile = 'src/routes/v1/auth.route.js';
+    const ctrlFile = 'src/controllers/auth.controller.js';
+    const build = () => {
+        const cg = makeCallGraph({
+            [`${ctrlFile}::login`]: { calls: [], calledBy: [] },
+            [`${ctrlFile}::logout`]: { calls: [], calledBy: [] },
+            [`${ctrlFile}::neverRouted`]: { calls: [], calledBy: [] },
+        });
+        const route = makeFileRecord([], [], []);
+        (route.symbols as any).imports = [
+            { source: 'express', specifiers: [{ local: 'express', imported: 'express' }], span: { start: 0, end: 0 }, stableKey: 'import:express' },
+            { source: '../../controllers/auth.controller', specifiers: [{ local: 'authController', imported: 'authController' }], span: { start: 0, end: 0 }, stableKey: 'import:../../controllers/auth.controller' },
+        ];
+        const api = (method: string, r: string, handlerName: string): ApiRecord => ({
+            apiId: `${method}:${r}::${routeFile}::${handlerName}`, method, route: r, handlerName, filePath: routeFile, anchor: { filePath: routeFile },
+        } as ApiRecord);
+        return makeSnapshot({
+            files: {
+                [routeFile]: route,
+                [ctrlFile]: makeFileRecord([{ name: 'login' }, { name: 'logout' }, { name: 'neverRouted' }]),
+            },
+            apiIndex: {
+                'POST:/v1/auth/login': api('POST', '/v1/auth/login', 'login'),
+                'POST:/v1/auth/logout': api('POST', '/v1/auth/logout', 'logout'),
+            },
+            callGraph: cg,
+        });
+    };
+
+    it('does not report a controller function that a route registers via its module object', () => {
+        const report = analyzeHealth(build());
+        expect(report.deadFunctions).not.toContain(`${ctrlFile}::login`);
+        expect(report.deadFunctions).not.toContain(`${ctrlFile}::logout`);
+    });
+
+    it('still reports a controller function that no route registers', () => {
+        const report = analyzeHealth(build());
+        expect(report.deadFunctions).toContain(`${ctrlFile}::neverRouted`);
+    });
+});
+
 describe('analyzeHealth — dead functions: framework-reachability (MCP-EVAL-4)', () => {
     it('does not flag framework-decorated functions (Celery task, pytest fixture) or Depends providers as dead', () => {
         const cg = makeCallGraph({

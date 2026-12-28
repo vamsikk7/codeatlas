@@ -90,6 +90,19 @@ function findDeadFunctions(
         if (api.filePath && api.handlerName) {
             apiHandlerKeys.add(`${api.filePath}::${api.handlerName}`);
             apiHandlerLooseKeys.add(`${baseFile(api.filePath)}::${bareLeaf(api.handlerName)}`);
+            // F7 (2026-12-28): a route usually registers a handler that lives in
+            // ANOTHER module, reached through an import of that module:
+            //   const authController = require('../../controllers/auth.controller');
+            //   router.post('/login', authController.login);
+            // The API record keeps the route file + bare handler name, so follow
+            // the route file's relative imports and mark `<module>::<handler>` as a
+            // handler wherever the call graph has that function. File-scoped: only
+            // modules the route file actually imports are considered.
+            const leafName = bareLeaf(api.handlerName);
+            for (const target of importedModuleFiles(snapshot, api.filePath)) {
+                const key = `${target}::${leafName}`;
+                if (callGraph.nodes[key]) apiHandlerKeys.add(key);
+            }
         }
     }
 
@@ -184,6 +197,36 @@ function findDeadFunctions(
     }
 
     return dead;
+}
+
+const MODULE_EXTENSIONS = ['', '.js', '.ts', '.jsx', '.tsx', '.mjs', '.cjs', '/index.js', '/index.ts', '/index.jsx', '/index.tsx'];
+
+/**
+ * F7: workspace files that `fromFile` imports through a RELATIVE specifier
+ * (`./x`, `../y/z`), resolved against the snapshot's file set with the usual
+ * JS/TS extension and index fallbacks. Bare package imports are ignored.
+ */
+function importedModuleFiles(snapshot: Snapshot, fromFile: string): string[] {
+    const record = snapshot.files?.[fromFile];
+    const imports = record?.symbols?.imports ?? [];
+    if (imports.length === 0) return [];
+    const dir = fromFile.includes('/') ? fromFile.slice(0, fromFile.lastIndexOf('/')) : '';
+    const out: string[] = [];
+    for (const imp of imports) {
+        const source = imp.source ?? '';
+        if (!source.startsWith('.')) continue;
+        const joined = (dir ? `${dir}/${source}` : source).split('/');
+        const parts: string[] = [];
+        for (const seg of joined) {
+            if (seg === '' || seg === '.') continue;
+            if (seg === '..') parts.pop(); else parts.push(seg);
+        }
+        const base = parts.join('/');
+        for (const ext of MODULE_EXTENSIONS) {
+            if (snapshot.files[base + ext]) { out.push(base + ext); break; }
+        }
+    }
+    return out;
 }
 
 /** Next.js App/Pages Router special files whose default export is a framework entry point. */
