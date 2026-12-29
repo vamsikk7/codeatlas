@@ -24,7 +24,8 @@
  *      route groups (F35). JAX-RS routes include the resource class `@Path`
  *      (F39). Next.js API routes in arrow, anonymous, identifier, wrapped,
  *      `export const GET`, destructured and re-exported forms (F29). Next.js
- *      async pages are screens and `app/page.tsx` is `/` (F37).
+ *      async pages are screens and `app/page.tsx` is `/` (F37); under an app/
+ *      directory that holds a page.* file, other files are not screens (F37b).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

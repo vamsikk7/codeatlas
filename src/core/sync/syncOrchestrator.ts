@@ -40,6 +40,7 @@ import { resolveRailsControllerAnchors } from '../parser/railsControllerAnchor';
 import { resolveDjangoViewAnchors } from '../parser/djangoViewAnchor';
 import { resolveGoHandlerAnchors } from '../parser/goHandlerAnchor';
 import { collectComposableNavTargets, reclassifyMobileScreens } from '../parser/mobileScreenReclassifier';
+import { nextAppRouterRoots, isNextAppRouterComponent } from '../parser/mobile/nextAppRouterComponents';
 import { isTestPath, isVendoredPath } from '../parser/testPathFilter';
 import { isSamTemplatePath, parseSamTemplate } from '../parser/samRouteExtractor';
 import { isServerlessFrameworkPath, parseServerlessFrameworkTemplate } from '../parser/serverlessFrameworkRouteExtractor';
@@ -1103,6 +1104,10 @@ export class SyncOrchestrator {
         // event loop's I/O phase runs and the browser connects + shows a loading
         // state during init instead of hanging. N is large enough that the yield
         // overhead is negligible on small repos.
+        // F37b: Next.js App Router roots (app/ dirs holding a page.* file). Their
+        // other files are components, never screens; Expo Router app/ dirs have no
+        // page.* and keep every file as a route.
+        const nextRoots = nextAppRouterRoots(scanResults.map((r) => r.relativePath));
         let fileBuildCounter = 0;
         for (const result of scanResults) {
             if ((++fileBuildCounter % 200) === 0) await new Promise((r) => setImmediate(r));
@@ -1153,7 +1158,8 @@ export class SyncOrchestrator {
                         !knownRouteKeys.has(routeKey(a)) && !/\$\{/.test(a.route),
                     );
                     for (const a of newFrameworkApis) apis.push(a);
-                    const jsMobileItems = detectMobileItems(code, result.relativePath, jsLang);
+                    const jsMobileItems = detectMobileItems(code, result.relativePath, jsLang)
+                        .filter((m) => m.method !== 'SCREEN' || !isNextAppRouterComponent(result.relativePath, nextRoots));
                     for (const api of [...apis, ...jsMobileItems]) {
                         this.store.updateWorkingApi(api.apiId, api);
                         apiCount++;
@@ -2510,7 +2516,11 @@ export class SyncOrchestrator {
                 const rebuildKnownRouteKeys = new Set(apis.map(rebuildRouteKey));
                 const rebuildFrameworkApis = detectFrameworkApis(code, relativePath, rebuildLang)
                     .filter(a => !rebuildKnownRouteKeys.has(rebuildRouteKey(a)) && !/\$\{/.test(a.route));
-                const rebuildMobileItems = detectMobileItems(code, relativePath, rebuildLang);
+                // F37b: same Next.js App Router rule as initialize(), from the files known now
+                // plus this one (a new page.* can make its app/ dir a Next.js root).
+                const rebuildNextRoots = nextAppRouterRoots([...Object.keys(this.store.getWorking().files), relativePath]);
+                const rebuildMobileItems = detectMobileItems(code, relativePath, rebuildLang)
+                    .filter((m) => m.method !== 'SCREEN' || !isNextAppRouterComponent(relativePath, rebuildNextRoots));
                 // Issue #423 Pattern A: ALL three detectors (Express + framework
                 // + mobile) ran during the initial scan (syncOrchestrator.ts:577,
                 // 591) and seeded working.apiIndex. The rebuild path historically
