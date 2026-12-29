@@ -73,4 +73,4 @@ remains available and forkable.
 ## Questions
 
 Open a [discussion](https://github.com/vamsikk7/codeatlas/discussions) or email
-`vamsi.iiita@gmail.com` for licensing questions that should not be public.
+`vamsi.kanneganti@mysunday.live` or `sandeep@mysunday.live` for licensing questions that should not be public.

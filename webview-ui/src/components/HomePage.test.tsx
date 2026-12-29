@@ -44,7 +44,8 @@ describe('HomePage', () => {
         const link = screen.getByTestId('ca-home-support-btn') as HTMLAnchorElement;
         expect(link).toBeTruthy();
         expect(link.tagName).toBe('A');
-        expect(link.getAttribute('href')).toContain('mailto:vamsi.iiita+codeatlas@gmail.com');
+        expect(link.getAttribute('href')).toContain('mailto:vamsi.kanneganti@mysunday.live,sandeep@mysunday.live');
+        expect(link.getAttribute('href')).not.toContain('gmail.com');
         // Auto-populated body should include the workspace name and counts.
         const href = decodeURIComponent(link.getAttribute('href') ?? '');
         expect(href).toContain('CodeAtlas v');

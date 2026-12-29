@@ -944,7 +944,7 @@ export default function HomePage({ isBrowserMode, onNavigateDiagram, wsInfo: wsI
             '(Optional) Steps to reproduce, expected vs actual, any screenshots — paste below.',
         ];
         const body = encodeURIComponent(lines.join('\n'));
-        return `mailto:vamsi.iiita+codeatlas@gmail.com?subject=${subject}&body=${body}`;
+        return `mailto:vamsi.kanneganti@mysunday.live,sandeep@mysunday.live?subject=${subject}&body=${body}`;
     })();
 
     return (

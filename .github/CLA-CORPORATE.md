@@ -117,7 +117,7 @@ no obligation to accept, merge, or keep any Contribution.
 ## How to execute
 
 1. Fill in Schedule A.
-2. Email the completed agreement to `vamsi.iiita@gmail.com` from a company
+2. Email the completed agreement to `vamsi.kanneganti@mysunday.live` or `sandeep@mysunday.live` from a company
    email address, signed by someone authorised to bind the Corporation.
 3. Listed employees then sign the CLA Assistant prompt on their first pull
    request; their signature is matched against this agreement.

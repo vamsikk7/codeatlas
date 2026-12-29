@@ -7,7 +7,7 @@
 Report privately through
 [GitHub Security Advisories](https://github.com/vamsikk7/codeatlas/security/advisories/new),
 which is the preferred channel. If that is unavailable to you, email
-`vamsi.iiita@gmail.com`.
+`vamsi.kanneganti@mysunday.live` or `sandeep@mysunday.live`.
 
 Useful things to include, to whatever extent you have them: affected version
 and build number (`CodeAtlas: Show Version`), the surface involved (extension

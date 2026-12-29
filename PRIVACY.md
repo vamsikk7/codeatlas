@@ -159,4 +159,5 @@ view starts crash reporting only after its host says you opted in. Tests:
 ## Questions
 
 Open an issue at https://github.com/vamsikk7/codeatlas/issues, or email
-`vamsi.iiita@gmail.com` for anything you would rather not raise publicly.
+`vamsi.kanneganti@mysunday.live` or `sandeep@mysunday.live` for anything you would
+rather not raise publicly.

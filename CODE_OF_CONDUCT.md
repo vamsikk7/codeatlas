@@ -38,7 +38,7 @@ Two expectations follow:
 
 ## Reporting
 
-Report conduct issues to `vamsi.iiita@gmail.com`.
+Report conduct issues to `vamsi.kanneganti@mysunday.live` or `sandeep@mysunday.live`.
 
 Reports are read by the project maintainer. You will get an acknowledgement
 within 72 hours and an outcome as soon as the situation is understood. Reports
