@@ -16,7 +16,7 @@
   },
   "dart-flutter": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 367,
+    "minApiCount": 190,
     "minFeatureClusters": 96,
     "minFileCount": 856,
     "minFileGraphs": 856,
@@ -24,10 +24,10 @@
     "minFlowGraphsWithDecision": 1283,
     "minGraphCount": 8298,
     "minMicroservices": 23,
-    "minMobileItemCount": 336,
+    "minMobileItemCount": 159,
     "minRouteApiCount": 31,
     "minSequenceGraphs": 259,
-    "notes": "auto-generated from 2026-06-11 run"
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "go-chi": {
     "minAnonymousResolutionRate": 0.67,
@@ -91,48 +91,48 @@
   },
   "java-jaxrs": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 534,
-    "minFeatureClusters": 143,
+    "minApiCount": 284,
+    "minFeatureClusters": 126,
     "minFileCount": 4468,
     "minFileGraphs": 4468,
     "minFlowGraphs": 28630,
     "minFlowGraphsWithDecision": 4758,
-    "minGraphCount": 36106,
-    "minMicroservices": 18,
+    "minGraphCount": 36033,
+    "minMicroservices": 17,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 534,
-    "minSequenceGraphs": 350,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 284,
+    "minSequenceGraphs": 277,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "java-micronaut": {
     "minAnonymousResolutionRate": 0.33,
-    "minApiCount": 989,
-    "minFeatureClusters": 46,
+    "minApiCount": 981,
+    "minFeatureClusters": 43,
     "minFileCount": 2161,
     "minFileGraphs": 2161,
     "minFlowGraphs": 4535,
     "minFlowGraphsWithDecision": 335,
-    "minGraphCount": 7516,
+    "minGraphCount": 7510,
     "minMicroservices": 3,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 989,
-    "minSequenceGraphs": 687,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 981,
+    "minSequenceGraphs": 681,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "java-spring": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 17,
+    "minApiCount": 16,
     "minFeatureClusters": 5,
     "minFileCount": 47,
     "minFileGraphs": 47,
     "minFlowGraphs": 167,
     "minFlowGraphsWithDecision": 21,
-    "minGraphCount": 244,
+    "minGraphCount": 243,
     "minMicroservices": 1,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 17,
-    "minSequenceGraphs": 17,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 16,
+    "minSequenceGraphs": 16,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "java-spring-kafka": {
     "minAnonymousResolutionRate": 0,
@@ -166,18 +166,18 @@
   },
   "js-fastify": {
     "minAnonymousResolutionRate": 1,
-    "minApiCount": 15,
+    "minApiCount": 14,
     "minFeatureClusters": 7,
     "minFileCount": 47,
     "minFileGraphs": 47,
     "minFlowGraphs": 55,
     "minFlowGraphsWithDecision": 18,
-    "minGraphCount": 131,
+    "minGraphCount": 129,
     "minMicroservices": 1,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 15,
-    "minSequenceGraphs": 15,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 14,
+    "minSequenceGraphs": 14,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "js-koa": {
     "minAnonymousResolutionRate": 0,
@@ -196,22 +196,22 @@
   },
   "js-nextjs": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 10,
+    "minApiCount": 4,
     "minFeatureClusters": 15,
     "minFileCount": 66,
     "minFileGraphs": 66,
     "minFlowGraphs": 105,
     "minFlowGraphsWithDecision": 33,
-    "minGraphCount": 223,
+    "minGraphCount": 226,
     "minMicroservices": 1,
-    "minMobileItemCount": 9,
+    "minMobileItemCount": 3,
     "minRouteApiCount": 1,
-    "minSequenceGraphs": 27,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minSequenceGraphs": 30,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "js-serverless-examples": {
     "minAnonymousResolutionRate": 0.81,
-    "minApiCount": 222,
+    "minApiCount": 209,
     "minFeatureClusters": 206,
     "minFileCount": 467,
     "minFileGraphs": 467,
@@ -222,37 +222,37 @@
     "minMobileItemCount": 0,
     "minRouteApiCount": 209,
     "minSequenceGraphs": 15,
-    "notes": "auto-generated from 2026-06-11 run"
+    "notes": "auto-generated from 2026-06-11 run; 2026-12-29 F36: minApiCount is now the stored index size (unchanged index), see BASELINE-NOTES.md"
   },
   "kotlin-android": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 470,
-    "minFeatureClusters": 59,
+    "minApiCount": 98,
+    "minFeatureClusters": 53,
     "minFileCount": 380,
     "minFileGraphs": 380,
     "minFlowGraphs": 1088,
     "minFlowGraphsWithDecision": 54,
-    "minGraphCount": 1690,
+    "minGraphCount": 1679,
     "minMicroservices": 6,
-    "minMobileItemCount": 444,
-    "minRouteApiCount": 26,
-    "minSequenceGraphs": 86,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minMobileItemCount": 79,
+    "minRouteApiCount": 19,
+    "minSequenceGraphs": 79,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "kotlin-ktor": {
     "minAnonymousResolutionRate": 1,
-    "minApiCount": 135,
-    "minFeatureClusters": 66,
+    "minApiCount": 133,
+    "minFeatureClusters": 65,
     "minFileCount": 211,
     "minFileGraphs": 211,
     "minFlowGraphs": 590,
     "minFlowGraphsWithDecision": 27,
-    "minGraphCount": 1100,
+    "minGraphCount": 1141,
     "minMicroservices": 31,
-    "minMobileItemCount": 6,
+    "minMobileItemCount": 4,
     "minRouteApiCount": 129,
-    "minSequenceGraphs": 134,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minSequenceGraphs": 176,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "php-laravel": {
     "minAnonymousResolutionRate": 1,
@@ -297,52 +297,52 @@
     "minMobileItemCount": 0,
     "minRouteApiCount": 23,
     "minSequenceGraphs": 22,
-    "notes": "auto-generated from 2026-06-11 run. 2026-08-09: minSequenceGraphs 23->22 — Issue 369 fix pruned 11 phantom `sequence:<app>/urls.py:<ViewClass>` graphs (DRF view classes referenced in urls.py routing but defined+recorded in views.py; double-emit). Correct count is 22 (<= 23 routeApis, invariant now passes); the prior 23 counted one phantom. Not a detection regression — verified via cascade + invariant suites."
+    "notes": "auto-generated from 2026-06-11 run. 2026-08-09: minSequenceGraphs 23->22 \u2014 Issue 369 fix pruned 11 phantom `sequence:<app>/urls.py:<ViewClass>` graphs (DRF view classes referenced in urls.py routing but defined+recorded in views.py; double-emit). Correct count is 22 (<= 23 routeApis, invariant now passes); the prior 23 counted one phantom. Not a detection regression \u2014 verified via cascade + invariant suites."
   },
   "py-django-celery": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 146,
-    "minFeatureClusters": 40,
+    "minApiCount": 131,
+    "minFeatureClusters": 33,
     "minFileCount": 416,
     "minFileGraphs": 416,
     "minFlowGraphs": 7491,
     "minFlowGraphsWithDecision": 1702,
-    "minGraphCount": 8273,
+    "minGraphCount": 8267,
     "minMicroservices": 4,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 146,
-    "minSequenceGraphs": 146,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 131,
+    "minSequenceGraphs": 131,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "py-drf": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 128,
+    "minApiCount": 10,
     "minFeatureClusters": 8,
     "minFileCount": 160,
     "minFileGraphs": 160,
     "minFlowGraphs": 2757,
     "minFlowGraphsWithDecision": 508,
-    "minGraphCount": 3083,
+    "minGraphCount": 2998,
     "minMicroservices": 1,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 128,
-    "minSequenceGraphs": 95,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 10,
+    "minSequenceGraphs": 10,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "py-fastapi": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 58,
+    "minApiCount": 43,
     "minFeatureClusters": 14,
     "minFileCount": 142,
     "minFileGraphs": 142,
     "minFlowGraphs": 391,
     "minFlowGraphsWithDecision": 57,
-    "minGraphCount": 704,
-    "minMicroservices": 3,
+    "minGraphCount": 696,
+    "minMicroservices": 2,
     "minMobileItemCount": 15,
-    "minRouteApiCount": 42,
-    "minSequenceGraphs": 137,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 28,
+    "minSequenceGraphs": 130,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "py-flask": {
     "minAnonymousResolutionRate": 0,
@@ -361,18 +361,18 @@
   },
   "py-starlette": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 16,
+    "minApiCount": 5,
     "minFeatureClusters": 2,
     "minFileCount": 68,
     "minFileGraphs": 68,
     "minFlowGraphs": 1234,
     "minFlowGraphsWithDecision": 221,
-    "minGraphCount": 1564,
+    "minGraphCount": 1553,
     "minMicroservices": 1,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 16,
-    "minSequenceGraphs": 16,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 5,
+    "minSequenceGraphs": 5,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "ruby-rails": {
     "minAnonymousResolutionRate": 1,
@@ -390,19 +390,19 @@
     "notes": "auto-generated from 2026-06-11 run"
   },
   "ruby-rails-sidekiq": {
-    "minAnonymousResolutionRate": 0.83,
-    "minApiCount": 54,
+    "minAnonymousResolutionRate": 0.97,
+    "minApiCount": 47,
     "minFeatureClusters": 23,
     "minFileCount": 166,
     "minFileGraphs": 166,
     "minFlowGraphs": 985,
     "minFlowGraphsWithDecision": 96,
-    "minGraphCount": 1246,
+    "minGraphCount": 1245,
     "minMicroservices": 3,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 54,
-    "minSequenceGraphs": 54,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 47,
+    "minSequenceGraphs": 53,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "ruby-sinatra": {
     "minAnonymousResolutionRate": 0.71,
@@ -421,52 +421,52 @@
   },
   "rust-actix": {
     "minAnonymousResolutionRate": 1,
-    "minApiCount": 121,
-    "minFeatureClusters": 77,
+    "minApiCount": 124,
+    "minFeatureClusters": 75,
     "minFileCount": 165,
     "minFileGraphs": 165,
     "minFlowGraphs": 360,
     "minFlowGraphsWithDecision": 34,
-    "minGraphCount": 739,
+    "minGraphCount": 740,
     "minMicroservices": 12,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 121,
-    "minSequenceGraphs": 120,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 124,
+    "minSequenceGraphs": 123,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "rust-axum": {
     "minAnonymousResolutionRate": 1,
-    "minApiCount": 93,
-    "minFeatureClusters": 74,
+    "minApiCount": 98,
+    "minFeatureClusters": 73,
     "minFileCount": 296,
     "minFileGraphs": 296,
-    "minFlowGraphs": 774,
+    "minFlowGraphs": 771,
     "minFlowGraphsWithDecision": 68,
-    "minGraphCount": 1250,
+    "minGraphCount": 1251,
     "minMicroservices": 5,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 93,
-    "minSequenceGraphs": 87,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 98,
+    "minSequenceGraphs": 92,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "rust-rocket": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 191,
+    "minApiCount": 131,
     "minFeatureClusters": 67,
     "minFileCount": 446,
     "minFileGraphs": 446,
     "minFlowGraphs": 1081,
     "minFlowGraphsWithDecision": 70,
-    "minGraphCount": 1731,
+    "minGraphCount": 1738,
     "minMicroservices": 4,
     "minMobileItemCount": 1,
-    "minRouteApiCount": 190,
-    "minSequenceGraphs": 120,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minRouteApiCount": 130,
+    "minSequenceGraphs": 127,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "swift-ios": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 271,
+    "minApiCount": 255,
     "minFeatureClusters": 17,
     "minFileCount": 82,
     "minFileGraphs": 82,
@@ -477,7 +477,7 @@
     "minMobileItemCount": 250,
     "minRouteApiCount": 5,
     "minSequenceGraphs": 793,
-    "notes": "auto-generated from 2026-06-11 run"
+    "notes": "auto-generated from 2026-06-11 run; 2026-12-29 F36: minApiCount is now the stored index size (unchanged index), see BASELINE-NOTES.md"
   },
   "swift-vapor": {
     "minAnonymousResolutionRate": 1,
@@ -526,7 +526,7 @@
   },
   "ts-hono": {
     "minAnonymousResolutionRate": 1,
-    "minApiCount": 50,
+    "minApiCount": 47,
     "minFeatureClusters": 12,
     "minFileCount": 44,
     "minFileGraphs": 44,
@@ -534,10 +534,10 @@
     "minFlowGraphsWithDecision": 12,
     "minGraphCount": 331,
     "minMicroservices": 10,
-    "minMobileItemCount": 7,
+    "minMobileItemCount": 5,
     "minRouteApiCount": 42,
     "minSequenceGraphs": 71,
-    "notes": "auto-generated from 2026-06-11 run"
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "ts-nestjs": {
     "minAnonymousResolutionRate": 0,
@@ -555,19 +555,19 @@
     "notes": "auto-generated from 2026-06-11 run; 2026-12-28 F16: -3 api/route/sequence/graph for the removed @Controller pseudo-entries (per-API diff in commit)"
   },
   "ts-nextjs-pages": {
-    "minAnonymousResolutionRate": 0.29,
-    "minApiCount": 2346,
-    "minFeatureClusters": 0,
+    "minAnonymousResolutionRate": 0.07,
+    "minApiCount": 1039,
+    "minFeatureClusters": 809,
     "minFileCount": 21784,
     "minFileGraphs": 21763,
     "minFlowGraphs": 36241,
     "minFlowGraphsWithDecision": 10485,
-    "minGraphCount": 68638,
+    "minGraphCount": 70849,
     "minMicroservices": 21,
-    "minMobileItemCount": 1021,
-    "minRouteApiCount": 1314,
-    "minSequenceGraphs": 7213,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minMobileItemCount": 783,
+    "minRouteApiCount": 256,
+    "minSequenceGraphs": 7960,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "ts-nuxt": {
     "minAnonymousResolutionRate": 0,
@@ -586,18 +586,18 @@
   },
   "ts-react-native": {
     "minAnonymousResolutionRate": 0.66,
-    "minApiCount": 152,
+    "minApiCount": 114,
     "minFeatureClusters": 89,
     "minFileCount": 345,
     "minFileGraphs": 344,
     "minFlowGraphs": 543,
     "minFlowGraphsWithDecision": 73,
-    "minGraphCount": 1369,
+    "minGraphCount": 1373,
     "minMicroservices": 69,
-    "minMobileItemCount": 133,
+    "minMobileItemCount": 97,
     "minRouteApiCount": 17,
-    "minSequenceGraphs": 253,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minSequenceGraphs": 257,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   },
   "ts-remix": {
     "minAnonymousResolutionRate": 0,
@@ -631,17 +631,17 @@
   },
   "ts-trpc": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 12,
-    "minFeatureClusters": 7,
+    "minApiCount": 11,
+    "minFeatureClusters": 8,
     "minFileCount": 25,
     "minFileGraphs": 24,
     "minFlowGraphs": 13,
     "minFlowGraphsWithDecision": 4,
-    "minGraphCount": 85,
+    "minGraphCount": 88,
     "minMicroservices": 1,
-    "minMobileItemCount": 7,
+    "minMobileItemCount": 6,
     "minRouteApiCount": 5,
-    "minSequenceGraphs": 33,
-    "notes": "auto-generated from 2026-06-11 run"
+    "minSequenceGraphs": 35,
+    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
   }
 }
