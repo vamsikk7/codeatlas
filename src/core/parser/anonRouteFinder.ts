@@ -108,6 +108,29 @@ export async function findAnonymousRouteBody(
 // The last callback in the args list is the handler; preceding args may be
 // middleware (e.g. `app.get('/posts', prettyJSON(), (c) => {...})`).
 function findJsRouteBody(root: TSNode, method: string, route: string): TSNode | null {
+    const viaCall = findJsCallRouteBody(root, method, route);
+    if (viaCall) return viaCall;
+    // F29: a Next.js Pages Router API route (`ANY`) takes its route from the
+    // file path, so there is no route string to match: its anonymous handler
+    // is the default-exported function itself (`export default (req, res) => {…}`).
+    if (method.toUpperCase() === 'ANY') {
+        for (const exp of root.descendantsOfType('export_statement')) {
+            if (!exp.children.some((c) => c.type === 'default')) continue;
+            const fn = exp.children.find((c) => c.type === 'arrow_function' || c.type === 'function_expression' || c.type === 'function');
+            if (!fn) continue;
+            const body = fn.childForFieldName('body') ?? fn.children.find((ch) => ch.type === 'statement_block');
+            if (!body) continue;
+            if (body.type === 'statement_block' || body.type === 'block') return body;
+            return {
+                type: 'block', text: body.text, startIndex: body.startIndex, endIndex: body.endIndex,
+                childCount: 1, children: [body], parent: fn, childForFieldName: () => null, descendantsOfType: () => [],
+            } as TSNode;
+        }
+    }
+    return null;
+}
+
+function findJsCallRouteBody(root: TSNode, method: string, route: string): TSNode | null {
     const calls = root.descendantsOfType('call_expression');
     const verb = method.toLowerCase();
     for (const call of calls) {

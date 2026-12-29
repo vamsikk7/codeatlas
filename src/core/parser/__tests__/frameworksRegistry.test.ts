@@ -313,13 +313,14 @@ describe('FrameworkRegistry', () => {
         expect(flaskPat.extract(m, ctx)).toEqual({ method: 'GET', route: '/users' });
     });
 
-    it('Meta-frameworks plugin (PR-12) carries 12 file-system-routed patterns', async () => {
+    it('Meta-frameworks plugin (PR-12) carries 18 file-system-routed patterns', async () => {
         const { frameworkRegistry } = await import('../frameworks');
         const mf = frameworkRegistry.getById('meta-frameworks');
         expect(mf).toBeDefined();
         expect(mf!.languages.sort()).toEqual(['javascript', 'typescript']);
-        // 6 Next.js (incl. #879 defaultHandler) + 1 Nuxt + 1 Remix + 3 SvelteKit + 1 tRPC = 12.
-        expect(mf!.patterns).toHaveLength(12);
+        // 12 Next.js (incl. #879 defaultHandler and the 6 F29 export shapes) + 1 Nuxt + 1 Remix
+        // + 3 SvelteKit + 1 tRPC = 18.
+        expect(mf!.patterns).toHaveLength(18);
         // Meta-framework patterns deliberately have NO skipInsideTemplate
         // flag — pre-#703 they were excluded from the dispatcher's
         // template-literal suppression set, and the extraction preserves

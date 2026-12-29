@@ -22,7 +22,8 @@
  *      class or method correctly (F34). Django CBVs whose `as_view()` takes
  *      arguments are detected (F12). Expo `+api` routes drop the suffix and
  *      route groups (F35). JAX-RS routes include the resource class `@Path`
- *      (F39).
+ *      (F39). Next.js API routes in arrow, anonymous, identifier, wrapped,
+ *      `export const GET`, destructured and re-exported forms (F29).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

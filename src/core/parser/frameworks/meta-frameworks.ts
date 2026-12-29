@@ -70,6 +70,26 @@ function expoApiRoute(filePath: string): string | null {
     return '/' + segments.join('/');
 }
 
+/** App Router (or Expo `+api`) route of a route-handler file, or null. */
+function appRouteFor(filePath: string): string | null {
+    const expo = expoApiRoute(filePath);
+    if (expo !== null) return expo;
+    const route = inferRouteFromFilePath(filePath, ['app/api/', 'src/app/api/']);
+    return route ? underApi(route) : null;
+}
+
+/** Pages Router API route of a `pages/api/**` file, or null. */
+function pagesApiRouteFor(filePath: string): string | null {
+    const route = inferRouteFromFilePath(filePath, ['pages/api/', 'src/pages/api/']);
+    return route ? underApi(route) : null;
+}
+
+/** True when `name` is declared as a function in `source` (declaration or a const/let arrow or function). */
+function isLocalFunction(source: string, name: string): boolean {
+    const n = name.replace(/[$]/g, '\\$');
+    return new RegExp(`(?:function\\s*\\*?\\s*${n}\\s*\\(|(?:const|let|var)\\s+${n}\\s*(?::[^=\\n]+)?=\\s*(?:async\\s*)?(?:function\\b|\\([^)]*\\)\\s*(?::[^=\\n]+)?=>|[A-Za-z_$][\\w$]*\\s*=>))`).test(source);
+}
+
 export const metaFrameworksPlugin: FrameworkPlugin = {
     id: 'meta-frameworks',
     name: 'Meta-frameworks (Next.js / Nuxt / Remix / SvelteKit / tRPC)',
@@ -91,6 +111,78 @@ export const metaFrameworksPlugin: FrameworkPlugin = {
             extract: (m, ctx) => {
                 const route = inferRouteFromFilePath(ctx.filePath, ['pages/api/', 'src/pages/api/']);
                 return route ? { method: 'ANY', route: underApi(route), handlerName: m[1] } : null;
+            },
+        },
+        // F29: Pages Router API routes in the other common shapes. Arrow or
+        // anonymous default export → anonymous handler.
+        {
+            callPattern: /export\s+default\s+(?:async\s+)?(?:function\s*\(|\([^)]*\)\s*(?::[^=\n]+)?=>|[A-Za-z_$][\w$]*\s*=>)/g,
+            extract: (_m, ctx) => {
+                const route = pagesApiRouteFor(ctx.filePath);
+                return route ? { method: 'ANY', route, handlerName: `anonymous@ANY:${route}` } : null;
+            },
+        },
+        // F29: `export default handler;` — the named handler.
+        {
+            callPattern: /^export\s+default\s+([A-Za-z_$][\w$]*)\s*;?[ \t]*$/gm,
+            extract: (m, ctx) => {
+                if (/^(?:function|async|class)$/.test(m[1])) return null;
+                const route = pagesApiRouteFor(ctx.filePath);
+                return route ? { method: 'ANY', route, handlerName: m[1] } : null;
+            },
+        },
+        // F29: a wrapped handler — `export default withAuth(handler)`,
+        // `export default NextAuth(options)`, next-connect `router.handler(…)`.
+        {
+            callPattern: /^export\s+default\s+([A-Za-z_$][\w$.]*)\s*(?:<|\(\s*([A-Za-z_$][\w$]*)?)/gm,
+            extract: (m, ctx) => {
+                if (/^(?:function|async|class|defaultHandler)$/.test(m[1])) return null; // defaultHandler: #879 below
+                const route = pagesApiRouteFor(ctx.filePath);
+                if (!route) return null;
+                // The wrapped name is the handler when it is a function declared in
+                // the file. Otherwise (an options object, an app instance, a generic
+                // call like `createYoga<…>(…)`) the handler is what the wrapper
+                // returns, named after the wrapper: `handle`, `NextAuth`.
+                const inner = m[2];
+                const handlerName = inner && isLocalFunction(ctx.source, inner) ? inner : m[1].split('.').pop()!;
+                return { method: 'ANY', route, handlerName };
+            },
+        },
+        // F29: App Router `export const GET = …` (often a wrapped handler).
+        {
+            callPattern: /export\s+const\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s*(?::[^=\n]+)?=/g,
+            extract: (m, ctx) => {
+                const route = appRouteFor(ctx.filePath);
+                return route ? { method: m[1], route, handlerName: m[1] } : null;
+            },
+        },
+        // F29: App Router `export { handler as GET, handler as POST }` and the
+        // re-export `export { GET, POST } from "@/auth"`.
+        {
+            callPattern: /export\s*\{([^}]*)\}/g,
+            extract: (m, ctx) => {
+                const route = appRouteFor(ctx.filePath);
+                if (!route) return null;
+                const out: Array<{ method: string; route: string; handlerName: string }> = [];
+                for (const item of m[1].split(',')) {
+                    const x = item.trim().match(/^(?:([A-Za-z_$][\w$]*)\s+as\s+)?(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/);
+                    if (x) out.push({ method: x[2], route, handlerName: x[1] ?? x[2] });
+                }
+                return out.length > 0 ? out : null;
+            },
+        },
+        // F29: App Router destructured exports, `export const { GET, POST } = serve(…)`.
+        {
+            callPattern: /export\s+const\s*\{([^}]*)\}\s*=/g,
+            extract: (m, ctx) => {
+                const route = appRouteFor(ctx.filePath);
+                if (!route) return null;
+                const out: Array<{ method: string; route: string; handlerName: string }> = [];
+                for (const item of m[1].split(',')) {
+                    const x = item.trim().match(/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/);
+                    if (x) out.push({ method: x[1], route, handlerName: x[1] });
+                }
+                return out.length > 0 ? out : null;
             },
         },
         // #879 — cal.com-style method-dispatch wrapper:
