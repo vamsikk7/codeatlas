@@ -954,3 +954,32 @@ describe('BUG-VERIFY-4 — requestRoute resolves per-repo feature graphs in mult
         expect(nav.graphId, 'should pick the service with the most entry points').toBe('feature:service:big');
     });
 });
+
+// F28 follow-up (2026-12-29): once each repo of a multi-repo workspace got its
+// own store, the standalone API Testing view still read only the primary store
+// and listed one repo's endpoints. Fold every repo store, as the extension does.
+describe('F28 — API Testing lists every repo of a multi-repo workspace', () => {
+    it('folds each repo store into the payload sent to the requesting tab', async () => {
+        const api = (file: string, route: string) => ({
+            [`GET:${route}::${file}::h`]: { apiId: `GET:${route}::${file}::h`, method: 'GET', route, handlerName: 'h', filePath: file },
+        });
+        const stores = new Map<string, SnapshotStore>();
+        stores.set('alpha', mkSubRepoStore({ apiIndex: api('alpha/a.ts', '/a'), files: { 'alpha/a.ts': {} } }));
+        stores.set('beta', mkSubRepoStore({ apiIndex: api('beta/b.ts', '/b'), files: { 'beta/b.ts': {} } }));
+        const repos = [
+            { repoId: 'alpha', name: 'alpha', rootPath: 'alpha' },
+            { repoId: 'beta', name: 'beta', rootPath: 'beta' },
+        ];
+        const deps = mkPrimaryDeps(stores, repos);
+        const sendTo = vi.fn();
+        (deps.wsBridge as any).sendTo = sendTo;
+
+        await createStandaloneMessageHandler(deps as any).handle({ type: 'requestRoute', route: 'api-testing' } as any, 'tab-1');
+
+        const reply = sendTo.mock.calls.find((c: any[]) => c[1]?.type === 'apiTestingData');
+        expect(reply, 'apiTestingData reply').toBeTruthy();
+        const routes = reply![1].payload.collections.flatMap((c: any) => (c.endpoints ?? []).map((e: any) => e.path ?? e.route)).sort();
+        expect(reply![1].payload.totalEndpoints).toBe(2);
+        expect(routes).toEqual(['/a', '/b']);
+    });
+});

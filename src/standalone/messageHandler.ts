@@ -51,6 +51,28 @@ import { runAiReview, clearAiReview as clearAiReviewState, createAiReviewState, 
 import { replayWorkingChanges, stopReplay as stopReplayFn, applyReplayControl, setReplaySpeed, createReplayState, type ReplayState } from './replay';
 import { isTelemetryOff } from '../lib/telemetryOptOut';
 import { buildApiTestingPayload } from '../core/apiTesting/buildFromApiRecord';
+
+/**
+ * F28 follow-up: API Testing payload for the whole workspace. In a multi-repo
+ * workspace every repo has its own store, so fold each repo's collections, as
+ * the extension does; the primary store alone holds one repo's endpoints.
+ */
+function workspaceApiTestingPayload(deps: { snapshotStore: SnapshotStore; multiRepo?: { perRepoStores: Map<string, SnapshotStore> } }): any {
+    const stores = deps.multiRepo?.perRepoStores;
+    if (stores && stores.size >= 2) {
+        const collections: any[] = [];
+        let totalEndpoints = 0;
+        for (const store of stores.values()) {
+            try {
+                const p: any = buildApiTestingPayload(store.getWorking());
+                collections.push(...(p.collections ?? []));
+                totalEndpoints += p.totalEndpoints ?? 0;
+            } catch { /* one broken repo must not hide the others */ }
+        }
+        return { totalEndpoints, collections };
+    }
+    return buildApiTestingPayload(deps.snapshotStore.getWorking());
+}
 import {
     requestGitDiff as gitDiffRequest,
     commitSelected as gitDiffCommitSelected,
@@ -176,7 +198,7 @@ export function createStandaloneMessageHandler(deps: StandaloneHandlerDeps): Sta
                 // surface (not a graphId), so it needs its own dispatch.
                 if ((msg as any).route === 'api-testing') {
                     try {
-                        const payload = buildApiTestingPayload(deps.snapshotStore.getWorking());
+                        const payload = workspaceApiTestingPayload(deps);
                         // F26: reply to the requesting tab only. A broadcast switched
                         // every other open tab to API Testing and rewrote its URL.
                         if (deps.wsBridge.sendTo) deps.wsBridge.sendTo(clientId, { type: 'apiTestingData', payload });
@@ -339,9 +361,7 @@ export function createStandaloneMessageHandler(deps: StandaloneHandlerDeps): Sta
                     deps.wsBridge.sendTo(clientId, payload);
                 };
                 try {
-                    // eslint-disable-next-line @typescript-eslint/no-require-imports
-                    const { buildApiTestingPayload } = require('../core/apiTesting/buildFromApiRecord');
-                    const payload = buildApiTestingPayload(deps.snapshotStore.getWorking());
+                    const payload = workspaceApiTestingPayload(deps);
                     const endpoints = (payload?.collections ?? []).flatMap((c: any) => c.endpoints ?? []);
                     if (endpoints.length === 0) {
                         send({ type: 'generateChainResult', requestId, error: 'No endpoints available to compose a chain from.' });
@@ -583,10 +603,8 @@ export function createStandaloneMessageHandler(deps: StandaloneHandlerDeps): Sta
                 const send = (payload: any): void => { deps.wsBridge.sendTo(clientId, payload); };
                 try {
                     // eslint-disable-next-line @typescript-eslint/no-require-imports
-                    const { buildApiTestingPayload } = require('../core/apiTesting/buildFromApiRecord');
-                    // eslint-disable-next-line @typescript-eslint/no-require-imports
                     const { exportApiCollection } = require('../core/apiTesting/exporters');
-                    const apiPayload = buildApiTestingPayload(deps.snapshotStore.getWorking());
+                    const apiPayload = workspaceApiTestingPayload(deps);
                     const result = exportApiCollection(apiPayload, format);
                     send({ type: 'exportApiCollectionResult', requestId, ...result });
                 } catch (err: any) {
