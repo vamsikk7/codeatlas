@@ -12,7 +12,9 @@ which talks to GitHub with your token. Both are off until you set them up.
 Last updated: 2026-12-29. **This describes 9.4.0 and @codeatlas/mcp 5.4.0, which are
 not released yet.** In the currently published 9.3.0 / 5.3.0, telemetry is on by
 default (turn it off with `CODEATLAS_TELEMETRY=0`, `DO_NOT_TRACK=1`, or VS Code's
-`"telemetry.telemetryLevel": "off"`), and the browser view asks you to sign in.
+`"telemetry.telemetryLevel": "off"`), the browser view asks you to sign in, and once
+you are signed in its analytics events also carry your CodeAtlas user ID, email and
+name.
 From 9.4.0, sign-in, accounts and every account identifier are gone, and the
 official builds contain no telemetry keys, so they send nothing. The VS Code
 Marketplace still offers 9.3.0; install from Open VSX or npm for 9.4.0.
