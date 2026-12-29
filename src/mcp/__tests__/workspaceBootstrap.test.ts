@@ -304,6 +304,65 @@ describe('WorkspaceBootstrap — multi-repo detection (ADR-034)', () => {
     });
 });
 
+// F28 (2026-12-29): in a multi-repo workspace each repo is indexed into its
+// own store. Before, the primary repo's store indexed the WHOLE workspace and
+// the other repos stayed empty while reporting "ready", so per-repo tools
+// (`repoId`) returned nothing and the primary claimed every route.
+describe('WorkspaceBootstrap — multi-repo indexing (F28)', () => {
+    function seedMultiRepo(ws: string): void {
+        writeFile(ws, 'orders-api/package.json', JSON.stringify({ name: 'orders-api', dependencies: { express: '^4.21.2' } }));
+        writeFile(ws, 'orders-api/src/server.js',
+            "const app = require('express')();\napp.get('/orders', function listOrders(req, res) { res.json([]); });\napp.listen(3000);\n");
+        writeFile(ws, 'billing-svc/requirements.txt', 'fastapi==0.115.6\n');
+        writeFile(ws, 'billing-svc/app/main.py',
+            'from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get("/invoices")\ndef list_invoices():\n    return []\n');
+    }
+    function routesByRepo(wb: WorkspaceBootstrap): Record<string, string[]> {
+        const multi = wb.getMultiRepo()!;
+        const out: Record<string, string[]> = {};
+        for (const r of multi.repos) {
+            const store = multi.repoStores.get(r.repoId)!;
+            out[r.name] = Object.values(store.getWorking().apiIndex)
+                .filter((a: any) => /^(GET|POST|PUT|PATCH|DELETE)$/.test(a.method))
+                .map((a: any) => `${a.method} ${a.route} ${a.filePath}`).sort();
+        }
+        return out;
+    }
+    const EXPECTED = {
+        'billing-svc': ['GET /invoices billing-svc/app/main.py'],
+        'orders-api': ['GET /orders orders-api/src/server.js'],
+    };
+
+    it('indexes every repo into its own store', async () => {
+        const ws = tmpdir('mcp-multi-f28-');
+        seedMultiRepo(ws);
+        const wb = new WorkspaceBootstrap(ws, { log: () => { /* */ } });
+        expect((await wb.start()).status).toBe('ready');
+        expect(wb.getMultiRepo(), 'multi-repo mode').not.toBeNull();
+        expect(routesByRepo(wb)).toEqual(EXPECTED);
+        wb.stop();
+        fs.rmSync(ws, { recursive: true, force: true });
+    }, 60_000);
+
+    it('keeps the repos apart under an absolute --storage-dir', async () => {
+        const ws = tmpdir('mcp-multi-f28-abs-');
+        const storage = path.join(tmpdir('mcp-multi-f28-store-'), 'store');
+        seedMultiRepo(ws);
+        const wb = new WorkspaceBootstrap(ws, { log: () => { /* */ }, storageDirName: storage });
+        expect((await wb.start()).status).toBe('ready');
+        const multi = wb.getMultiRepo();
+        expect(multi, 'multi-repo mode with an absolute storage dir').not.toBeNull();
+        const dbPaths = new Set([...multi!.repoStores.values()].map((st) => st.getDbPath()));
+        expect(dbPaths.size).toBe(2);
+        expect(routesByRepo(wb)).toEqual(EXPECTED);
+        // Nothing is written inside the workspace.
+        expect(fs.readdirSync(ws).filter((n) => n.startsWith('.codeatlas'))).toEqual([]);
+        wb.stop();
+        fs.rmSync(ws, { recursive: true, force: true });
+        fs.rmSync(path.dirname(storage), { recursive: true, force: true });
+    }, 60_000);
+});
+
 // #829b (2026-06-11) — read-only daemons must track the writer process, and
 // read-write daemons must catch up on files changed while they were down.
 describe('WorkspaceBootstrap — #829b external-state tracking', () => {

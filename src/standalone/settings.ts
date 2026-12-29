@@ -18,6 +18,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { resolveStorageDir } from '../core/storage/storageDir';
 
 /**
  * Built-in defaults. Mirrors `package.json:contributes.configuration` —
@@ -113,7 +114,7 @@ export function createSettingsResolver(opts: SettingsResolverOptions): SettingsR
     const storageDirName = opts.storageDirName ?? '.codeatlas-sa';
     const readFile = opts.readFile ?? defaultReadFile;
 
-    const workspaceConfigPath = path.join(opts.workspaceRoot, storageDirName, 'config.json');
+    const workspaceConfigPath = path.join(resolveStorageDir(opts.workspaceRoot, storageDirName), 'config.json');
     const homeConfigPath = path.join(homeDir, '.codeatlas', 'config.json');
 
     const workspaceConfig = parseJsonOrEmpty(readFile(workspaceConfigPath));

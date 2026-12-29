@@ -14,6 +14,7 @@ import * as path from 'path';
 import type { Database } from 'sql.js';
 
 import { loadSqlJs } from './sqliteStore';
+import { resolveStorageDir } from './storageDir';
 import {
     MONOREPO_DDL,
     MONOREPO_PRAGMAS,
@@ -54,7 +55,8 @@ export class AggregatorStore implements IAggregatorStore {
         workspaceRoot: string,
         opts: { inMemoryOnly?: boolean; storageDirName?: string } = {},
     ) {
-        this.storageDir = path.join(workspaceRoot, opts.storageDirName ?? STORAGE_DIR);
+        // F19/F28: an absolute storage dir is used as given (never nested in the workspace).
+        this.storageDir = resolveStorageDir(workspaceRoot, opts.storageDirName ?? STORAGE_DIR);
         this.dbPath = path.join(this.storageDir, MONOREPO_DB_FILE);
         this.inMemoryOnly = opts.inMemoryOnly ?? false;
     }

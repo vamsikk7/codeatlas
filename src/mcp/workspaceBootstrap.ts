@@ -105,6 +105,18 @@ export class WorkspaceBootstrap {
     private status: BootstrapStatus;
     private store: SnapshotStore;
     private orchestrator: SyncOrchestrator | null = null;
+    /** F28: one orchestrator per served store, scoped to its repo root. */
+    private repoOrchestrators: Array<{ repoId: string | null; root: string; orch: SyncOrchestrator; store: SnapshotStore }> = [];
+
+    /** The orchestrator + store that own `abs`: the deepest repo root containing it, else the primary. */
+    private ownerOf(abs: string): { repoId: string | null; orch: SyncOrchestrator; store: SnapshotStore } | null {
+        let best: { repoId: string | null; root: string; orch: SyncOrchestrator; store: SnapshotStore } | undefined;
+        for (const r of this.repoOrchestrators) {
+            if ((abs === r.root || abs.startsWith(r.root + path.sep)) && (!best || r.root.length > best.root.length)) best = r;
+        }
+        if (best) return best;
+        return this.orchestrator ? { repoId: this.multiRepo?.primaryRepoId ?? null, orch: this.orchestrator, store: this.store } : null;
+    }
     private watcher: fs.FSWatcher | null = null;
     private rebuildTimer: NodeJS.Timeout | null = null;
     private pendingChanges = new Set<string>();
@@ -176,10 +188,12 @@ export class WorkspaceBootstrap {
         if (!this.orchestrator) return false;
         if (shouldIgnoreChange(filePath)) return false;
         const abs = path.isAbsolute(filePath) ? filePath : path.join(this.workspaceRoot, filePath);
+        const owner = this.ownerOf(abs);
+        if (!owner) return false;
         try {
-            await this.orchestrator.rebuildFile(abs);
-            this.store.save();
-            this.reapplySummaryWithPush();
+            await owner.orch.rebuildFile(abs);
+            owner.store.save();
+            this.reapplySummaryWithPush(owner.repoId, owner.orch);
             return true;
         } catch (e: any) {
             const log = this.opts.log ?? ((m: string) => process.stderr.write(`[mcp-bootstrap] ${m}\n`));
@@ -209,12 +223,14 @@ export class WorkspaceBootstrap {
 
     /** Re-emit the primary repo's summary into the aggregator with edge-delta
      *  push (#817). No-op in single-repo workspaces or before init. */
-    private reapplySummaryWithPush(): void {
-        if (!this.multiRepo || !this.orchestrator) return;
+    private reapplySummaryWithPush(repoId?: string | null, orch?: SyncOrchestrator): void {
+        if (!this.multiRepo) return;
+        const rid = repoId ?? this.multiRepo.primaryRepoId;
+        const o = orch ?? this.repoOrchestrators.find((r) => r.repoId === rid)?.orch ?? this.orchestrator;
+        if (!o) return;
         const log = this.opts.log ?? ((m: string) => process.stderr.write(`[mcp-bootstrap] ${m}\n`));
-        const rid = this.multiRepo.primaryRepoId;
         try {
-            const summary = this.orchestrator.produceSummary(rid);
+            const summary = o.produceSummary(rid);
             const agg = this.multiRepo.aggregator;
             if (this.crossRepoPush) {
                 this.crossRepoPush.applyWithDelta(agg, rid, () => agg.applySummary(rid, summary));
@@ -375,49 +391,71 @@ export class WorkspaceBootstrap {
         // state; the caller broadcasts a refresh once init completes).
         try { await this.onReposReadyCb?.(); } catch { /* server-bind best-effort */ }
 
-        // Step 4 — initialize if there is no index or it was built by an
-        // older analyzer, else load the existing one.
+        // Step 4 — index each store this process serves, or reuse it.
+        // F28: in a multi-repo workspace every repo has its own store and is
+        // indexed by an orchestrator scoped to its own root (as the extension's
+        // per-repo runner does). The primary store used to index the WHOLE
+        // workspace while the other repos stayed empty but "ready".
         // An index from an older analyzer (unstamped = 9.3.0 / mcp 5.3.0) can
-        // hold routes this build no longer produces, and the drift scan below
-        // only re-parses files whose content changed. Rebuild it, but only
-        // when this process owns the store: under the UX-55 fallback the store
-        // is the extension's `.codeatlas` index, guarded by another lock.
-        this.orchestrator = new SyncOrchestrator(this.workspaceRoot, this.store, new CommentStore());
-        const builtBy = this.store.getAnalyzerVersion() ?? 1;
+        // hold routes this build no longer produces, and the drift scan only
+        // re-parses files whose content changed, so it is rebuilt. A store this
+        // process does not own (the UX-55 fallback to the extension's
+        // `.codeatlas`, guarded by another lock) is never written.
         const ownsStore = !(this.multiRepo && effectiveStorageDir !== storageDir);
-        const noIndex = !dbExists || Object.keys(this.store.getWorking().files ?? {}).length === 0;
-        const outdated = builtBy < ANALYZER_VERSION;
-        let warning: string | undefined;
-        if (noIndex || (outdated && ownsStore)) {
-            log(noIndex
-                ? 'no state.db / empty snapshot — running SyncOrchestrator.initialize() …'
-                : `index was built by analyzer v${builtBy}; this build is v${ANALYZER_VERSION} — rebuilding it …`);
-            const t0 = Date.now();
-            try {
-                const result = await this.orchestrator.initialize();
-                this.store.save();
-                const dt = Date.now() - t0;
-                log(`initialize: ${result.fileCount} files, ${result.apiCount} APIs, ${result.graphCount} graphs in ${dt}ms`);
-            } catch (e: any) {
-                this.status = { status: 'error', message: `initialize failed: ${e?.message ?? e}` };
-                this.releaseLock();
-                return this.status;
+        const multi = this.multiRepo;
+        const targets = multi
+            ? multi.repos
+                .filter((r) => multi.repoStores.has(r.repoId))
+                .map((r) => ({
+                    repoId: r.repoId as string | null,
+                    root: r.rootPath ? path.join(this.workspaceRoot, r.rootPath) : this.workspaceRoot,
+                    store: multi.repoStores.get(r.repoId)!,
+                }))
+            : [{ repoId: null as string | null, root: this.workspaceRoot, store: this.store }];
+        const warnings: string[] = [];
+        for (const t of targets) {
+            const orch = multi
+                ? new SyncOrchestrator(this.workspaceRoot, t.store, new CommentStore(), undefined, undefined, t.root)
+                : new SyncOrchestrator(this.workspaceRoot, t.store, new CommentStore());
+            this.repoOrchestrators.push({ repoId: t.repoId, root: t.root, orch, store: t.store });
+            if (t.store === this.store) this.orchestrator = orch;
+            const label = multi ? `[${path.relative(this.workspaceRoot, t.root) || '.'}] ` : '';
+            const builtBy = t.store.getAnalyzerVersion() ?? 1;
+            const noIndex = !fs.existsSync(t.store.getDbPath())
+                || Object.keys(t.store.getWorking().files ?? {}).length === 0;
+            const outdated = builtBy < ANALYZER_VERSION;
+            if ((noIndex || outdated) && ownsStore) {
+                log(label + (noIndex
+                    ? 'no state.db / empty snapshot — running SyncOrchestrator.initialize() …'
+                    : `index was built by analyzer v${builtBy}; this build is v${ANALYZER_VERSION} — rebuilding it …`));
+                const t0 = Date.now();
+                try {
+                    const result = await orch.initialize();
+                    t.store.save();
+                    log(`${label}initialize: ${result.fileCount} files, ${result.apiCount} APIs, ${result.graphCount} graphs in ${Date.now() - t0}ms`);
+                } catch (e: any) {
+                    this.status = { status: 'error', message: `initialize failed: ${e?.message ?? e}` };
+                    this.releaseLock();
+                    return this.status;
+                }
+            } else {
+                log(`${label}existing snapshot loaded: ${Object.keys(t.store.getWorking().files ?? {}).length} files`);
+                if (builtBy > ANALYZER_VERSION) {
+                    log(`${label}index was built by a newer analyzer (v${builtBy} > v${ANALYZER_VERSION}); serving it as is`);
+                } else if (outdated || noIndex) {
+                    const w = `the index in ${effectiveStorageDir}${label ? ' for ' + label.trim() : ''} ${noIndex ? 'is empty' : `was built by an older CodeAtlas (analyzer v${builtBy}, this build is v${ANALYZER_VERSION})`} and belongs to another process; it is served as is`;
+                    warnings.push(w);
+                    log(w);
+                }
+                // #829b (#818 finding) — files changed while this daemon was
+                // DOWN are invisible until their next watcher event. Rebuild
+                // drifted files now, bounded so a huge divergence doesn't stall
+                // start (a full resync remains the recovery for that).
+                if (ownsStore) await this.scanStartupDrift(log, orch, t.store, t.repoId);
             }
-        } else {
-            log(`existing snapshot loaded: ${Object.keys(this.store.getWorking().files).length} files`);
-            if (builtBy > ANALYZER_VERSION) {
-                log(`index was built by a newer analyzer (v${builtBy} > v${ANALYZER_VERSION}); serving it as is`);
-            } else if (outdated) {
-                warning = `the index in ${effectiveStorageDir} was built by an older CodeAtlas (analyzer v${builtBy}, this build is v${ANALYZER_VERSION}) and belongs to another process; some routes may be out of date until it is rebuilt`;
-                log(warning);
-            }
-            // #829b (#818 finding) — files changed while this daemon was
-            // DOWN are invisible until their next watcher event ("No
-            // working changes to replay" on a dirty tree). Rebuild drifted
-            // files now, bounded so a huge divergence doesn't stall start
-            // (a full resync remains the recovery for that).
-            await this.scanStartupDrift(log);
         }
+        if (!this.orchestrator && this.repoOrchestrators.length > 0) this.orchestrator = this.repoOrchestrators[0].orch;
+        const warning = warnings.length > 0 ? warnings.join('; ') : undefined;
 
         // Step 5 — start file watcher for incremental rebuilds.
         this.startWatcher();
@@ -475,10 +513,14 @@ export class WorkspaceBootstrap {
     }
 
     /** #829b — bounded startup drift scan for the read-write path. */
-    private async scanStartupDrift(log: (msg: string) => void): Promise<void> {
-        if (!this.orchestrator) return;
+    private async scanStartupDrift(
+        log: (msg: string) => void,
+        orch: SyncOrchestrator,
+        store: SnapshotStore,
+        repoId: string | null,
+    ): Promise<void> {
         const MAX_REBUILDS = 50;
-        const working = this.store.getWorking();
+        const working = store.getWorking();
         let drifted = 0;
         for (const [rel, rec] of Object.entries(working.files ?? {})) {
             const abs = path.join(this.workspaceRoot, rel);
@@ -486,7 +528,7 @@ export class WorkspaceBootstrap {
             try { code = fs.readFileSync(abs, 'utf-8'); } catch { continue; } // deleted → resync territory
             if (WorkspaceScanner.hashContent(code) === (rec as { hash?: string }).hash) continue;
             try {
-                await this.orchestrator.rebuildFile(abs);
+                await orch.rebuildFile(abs);
                 drifted++;
             } catch (e: any) {
                 log(`startup drift rebuild failed for ${rel}: ${e?.message ?? e}`);
@@ -497,8 +539,8 @@ export class WorkspaceBootstrap {
             }
         }
         if (drifted > 0) {
-            this.store.save();
-            this.reapplySummaryWithPush();
+            store.save();
+            this.reapplySummaryWithPush(repoId, orch);
             log(`startup drift scan: rebuilt ${drifted} file(s) changed while the daemon was down`);
         }
     }
@@ -545,7 +587,11 @@ export class WorkspaceBootstrap {
                 ? path.join(this.workspaceRoot, row.rootPath)
                 : this.workspaceRoot;
             try {
-                const store = new SnapshotStore(repoRoot, { storageDirName: storageDir });
+                // F28: an absolute storage dir is one directory, so each repo
+                // gets its own subdirectory there; a relative one already
+                // resolves inside each repo's root.
+                const repoStorage = path.isAbsolute(storageDir) ? path.join(storageDir, 'repos', row.repoId) : storageDir;
+                const store = new SnapshotStore(repoRoot, { storageDirName: repoStorage });
                 await store.load();
                 repoStores.set(row.repoId, store);
             } catch (err: any) {
@@ -627,18 +673,25 @@ export class WorkspaceBootstrap {
         const log = this.opts.log ?? ((m: string) => process.stderr.write(`[mcp-watcher] ${m}\n`));
         const paths = [...this.pendingChanges];
         this.pendingChanges.clear();
+        const touched = new Map<SnapshotStore, { repoId: string | null; orch: SyncOrchestrator }>();
         for (const rel of paths) {
             const abs = path.join(this.workspaceRoot, rel);
             if (!fs.existsSync(abs)) continue;
+            const owner = this.ownerOf(abs);
+            if (!owner) continue;
             try {
-                await this.orchestrator.rebuildFile(abs);
+                await owner.orch.rebuildFile(abs);
+                touched.set(owner.store, { repoId: owner.repoId, orch: owner.orch });
             } catch (e: any) {
                 log(`rebuildFile(${rel}) failed: ${e?.message ?? e}`);
             }
         }
-        this.store.save();
-        // #817 R6 — refresh cross-repo edges + push consumer notifications.
-        this.reapplySummaryWithPush();
+        if (touched.size === 0) touched.set(this.store, { repoId: null, orch: this.orchestrator });
+        for (const [store, { repoId, orch }] of touched) {
+            store.save();
+            // #817 R6 — refresh cross-repo edges + push consumer notifications.
+            this.reapplySummaryWithPush(repoId, orch);
+        }
         // Refresh the cached status counters.
         const working = this.store.getWorking();
         if (this.status.status === 'ready') {

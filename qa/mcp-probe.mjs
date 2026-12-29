@@ -106,6 +106,23 @@ async function probe(workspace) {
 
     await call('get_workspace_status');
     const repos = await call('list_repos');
+    // F28: in a multi-repo workspace every detected repo must have its own index,
+    // reachable by repoId. A repo with no files is the old bug (the primary repo
+    // indexed everything, the others stayed empty but "ready").
+    const repoRows = repos.json?.repos ?? [];
+    if (repoRows.length > 1) {
+        for (const row of repoRows) {
+            const t0 = Date.now();
+            const res = await s.rpc('tools/call', { name: 'list_entrypoints_paged', arguments: { repoId: row.repoId, limit: 5 } });
+            const total = payloadOf(res).json?.total ?? 0;
+            const ok = !res.error && res.result?.isError !== true && (row.fileCount ?? 0) > 0;
+            calls.push({
+                tool: `list_entrypoints_paged[${row.name}]`, args: { repoId: row.repoId }, ok, ms: Date.now() - t0,
+                error: ok ? undefined : `repo ${row.name}: ${row.fileCount ?? 0} files, ${total} entry points`,
+                bytes: 0,
+            });
+        }
+    }
     const eps = await call('list_entrypoints_paged', { limit: 50 });
     const list = eps.json?.entrypoints ?? eps.json?.items ?? eps.json?.results ?? [];
     const total = eps.json?.total ?? eps.json?.totalCount ?? list.length;
