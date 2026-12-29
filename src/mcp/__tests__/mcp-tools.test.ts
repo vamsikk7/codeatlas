@@ -344,7 +344,9 @@ describe('MCP Tools', () => {
         const storeB = { getWorking: () => snap(4, 3) };
         const storeC = { getWorking: () => snap(5, 0) };
         const mockStore = { getWorking: vi.fn().mockReturnValue(storeA.getWorking()) } as unknown as SnapshotStore;
-        (mockStore as any).__bootstrapStatus = () => ({ status: 'ready', fileCount: 1, apiCount: 2, graphCount: 1, mode: 'read_write' });
+        // The bootstrap hands out its live status object; the tool must not write into it.
+        const boot = { status: 'ready', fileCount: 1, apiCount: 2, graphCount: 1, mode: 'read_write' };
+        (mockStore as any).__bootstrapStatus = () => boot;
         (mockStore as any).__multiRepo = () => ({
             aggregator: {},
             repos: [
@@ -379,6 +381,7 @@ describe('MCP Tools', () => {
         const unknown = await callHandler({ params: { name: 'get_workspace_status', arguments: { repoId: 'nope' } } });
         expect(unknown.isError).toBe(true);
         expect(unknown.content[0].text).toMatch(/unknown repoId/i);
+        expect(boot).toEqual({ status: 'ready', fileCount: 1, apiCount: 2, graphCount: 1, mode: 'read_write' });
     });
 
     it('MCP-EVAL-3: returns a clean error for missing schema-required args instead of crashing', async () => {

@@ -1292,7 +1292,8 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore, a
         if (name === 'get_workspace_status') {
             try {
                 const getter = (snapshotStore as any).__bootstrapStatus as (() => unknown) | undefined;
-                const status: any = typeof getter === 'function' ? getter() : { status: 'unknown', note: 'bootstrap not attached — running in legacy mode' };
+                // A copy: the bootstrap's status object is live and shared with other readers.
+                const status: any = typeof getter === 'function' ? { ...(getter() as object) } : { status: 'unknown', note: 'bootstrap not attached — running in legacy mode' };
                 // ADR-034 — surface multi-repo state alongside the bootstrap status.
                 const getMulti = (snapshotStore as any).__multiRepo as undefined | (() => any);
                 const multi = getMulti?.();
