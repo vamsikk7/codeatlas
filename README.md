@@ -497,12 +497,14 @@ When both run on the same workspace, MCP wins write ownership. The extension wat
 
 ### Telemetry
 
-**Off by default from 9.4.0** (the published 9.3.0 is opt-out: see [PRIVACY.md](PRIVACY.md)). CodeAtlas sends nothing unless you opt in with the VS Code
-setting `codeatlas.telemetry.enabled` (or `CODEATLAS_TELEMETRY=1` for the MCP
-server). If you opt in, it sends anonymous product-usage events and crash
-reports so we can see which features are used and fix failures across editors.
+**None in 9.4.0.** The official 9.4.0 / 5.4.0 builds contain no telemetry keys, so
+they send no usage events and no crash reports, whatever the settings (the
+published 9.3.0 is opt-out: see [PRIVACY.md](PRIVACY.md)). The code keeps an
+opt-in, the VS Code setting `codeatlas.telemetry.enabled` or
+`CODEATLAS_TELEMETRY=1` for the MCP server, which only does something in a build
+made with keys.
 
-**What opted-in telemetry contains:**
+**What opted-in telemetry would contain, in a build with keys:**
 
 - **Lifecycle events**: install, update (extension version, days since install).
 - **Interaction events**: which features are used (Code Review, Timeline
@@ -600,7 +602,6 @@ Contributions require a [CLA](.github/CLA.md). Please read section 3 before
 signing — it grants relicensing rights, and the reasoning is in
 [COMMERCIAL.md](COMMERCIAL.md).
 
-**Builds from source send no telemetry at all.** The Mixpanel token and Sentry
-DSN are not in this repository; CI injects them for official releases only. A
-bundle you build yourself has no keys compiled in and makes no telemetry
-request. Published builds are minified and reproducible from this source.
+**No build sends telemetry unless it was built with keys.** The Mixpanel token
+and Sentry DSN are not in this repository, and official 9.4.0 builds are made
+without them. A bundle without keys makes no telemetry request at all. Published builds are minified and reproducible from this source.

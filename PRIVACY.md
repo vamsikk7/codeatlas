@@ -4,18 +4,18 @@ What CodeAtlas sends, when, and how to stop it.
 
 The short version: **your source code is never sent anywhere by CodeAtlas
 itself.** All parsing, graph building, and diagram rendering happen on your
-machine. CodeAtlas has no accounts and no sign-in, and it sends no telemetry
-unless you turn telemetry on. The ways data can leave are (1) AI features you
-configure with your own LLM provider, (2) the PR watcher, which talks to GitHub,
-and (3) usage analytics and crash reports, if you opt in. All are off until you
-turn them on.
+machine. CodeAtlas has no accounts and no sign-in, and official 9.4.0 builds send
+no usage analytics or crash reports at all. The only ways data can leave are
+(1) AI features you configure with your own LLM provider and (2) the PR watcher,
+which talks to GitHub with your token. Both are off until you set them up.
 
 Last updated: 2026-12-29. **This describes 9.4.0 and @codeatlas/mcp 5.4.0, which are
 not released yet.** In the currently published 9.3.0 / 5.3.0, telemetry is on by
 default (turn it off with `CODEATLAS_TELEMETRY=0`, `DO_NOT_TRACK=1`, or VS Code's
 `"telemetry.telemetryLevel": "off"`), and the browser view asks you to sign in.
-From 9.4.0, telemetry is opt-in and sign-in, accounts and every account identifier
-are gone.
+From 9.4.0, sign-in, accounts and every account identifier are gone, and the
+official builds contain no telemetry keys, so they send nothing. The VS Code
+Marketplace still offers 9.3.0; install from Open VSX or npm for 9.4.0.
 
 ## Verify this yourself
 
@@ -25,42 +25,36 @@ This is why the project is open source. Telemetry lives in
 `src/core/llm/`. Nothing described here is hidden in a build step you cannot
 read.
 
-## Builds from source send nothing
+## No build has telemetry keys
 
-The Mixpanel token and Sentry DSN are **not in this repository**. They are
-injected by CI for official releases only. A build you produce from source has
-no keys compiled in and makes no telemetry request — not a disabled one, no
-request at all.
+The Mixpanel token and Sentry DSN are **not in this repository**. A bundle gets
+them only when `CODEATLAS_MIXPANEL_TOKEN` and `CODEATLAS_SENTRY_DSN` are set at
+build time (`esbuild.js`). Without them the telemetry code returns before any
+network call: not a disabled request, no request at all.
 
-Everything in the next section applies to **official builds** from the VS Code
-Marketplace, OpenVSX, and npm.
+The official 9.4.0 extension (Open VSX) and `@codeatlas/mcp` 5.4.0 (npm) are built
+without them, so they send no usage analytics and no crash reports, even if you
+turn telemetry on. If a later release ships keys, this file will say so first, and
+the opt-in below will apply.
 
-## Usage analytics (official builds)
+The next two sections describe what the telemetry code would send in a build
+that has keys, after you opt in.
 
-Sent to Mixpanel (US region) **only if you opt in** (see "Turning it on" below).
-Events carry an anonymous per-machine id, never a name, email or account id.
+## Usage analytics (only in a build with keys, after you opt in)
+
+Sent to Mixpanel (US region). Events carry an anonymous per-machine id, never a
+name, email or account id.
 
 **On every event:**
 
 | Field | Value |
 |---|---|
-| `distinct_id` | Your user ID if signed in, otherwise the device ID |
+| `distinct_id` | The device ID (there are no accounts) |
 | `$device_id` | `vscode.env.machineId` — the anonymous ID VS Code assigns |
 | `$insert_id`, `time` | Deduplication and timestamp |
 | `vscode_version`, `platform`, `arch` | e.g. `1.95.0`, `darwin`, `arm64` |
 | `extension_version` | e.g. `9.3.0` |
 | editor context | Which editor variant is running (VS Code, Cursor, Windsurf) |
-
-**Only if you are signed in:**
-
-| Field | Value |
-|---|---|
-| `$user_id` | Your CodeAtlas user ID |
-| `email` | Your account email |
-| `first_name`, `last_name` | If present on your account |
-
-Signing in is optional. Not signing in keeps analytics tied to an anonymous
-device ID with no email attached.
 
 **Per-event properties** are feature-usage facts: which diagram layer was
 opened, whether a command succeeded, counts, durations, and flags such as
@@ -84,16 +78,13 @@ even though no code path sends paths on purpose.
 This is a real exception to "no paths are sent" and it is written down rather
 than glossed over. If that matters in your environment, disable telemetry.
 
-## Crash reporting (official builds)
+## Crash reporting (only in a build with keys, after you opt in)
 
 Sent to Sentry: exception type, message, stack trace, and the same platform and
 version fields. Stack traces reference CodeAtlas's own files, not yours. Events
 are tagged by context (extension host / MCP standalone / webview) and carry an
 anonymous machine-derived ID so repeated crashes from one install can be
 grouped.
-
-Note that marketplace builds are obfuscated, so the stack traces Sentry
-receives are themselves mangled.
 
 ## AI features — your provider, your data
 
@@ -123,11 +114,11 @@ using `GITHUB_TOKEN`/`GH_TOKEN` from the environment or your VS Code GitHub
 session. Scoped to repositories your token already reaches. No data is sent to
 CodeAtlas servers.
 
-## Sign-in
+## Accounts
 
-Optional, and handled by Clerk. CodeAtlas receives a user ID, email, and name
-and stores the session locally. Local diagram generation works fully signed
-out; the browser UI at `localhost:7742` asks for sign-in.
+None. CodeAtlas 9.4.0 has no sign-in and stores no account. Versions up to
+9.3.0 asked you to sign in to the browser view through a page on codeatlas.live;
+that page stays up only so those versions keep working.
 
 ## Local storage
 
@@ -137,7 +128,8 @@ to that store. Add `.codeatlas/` to `.gitignore` so it is not committed.
 
 ## Turning it on (and off)
 
-Telemetry is **off by default**. To help improve CodeAtlas, opt in with either:
+Telemetry is **off by default**, and official 9.4.0 builds have no keys, so
+turning it on there sends nothing. In a build with keys, opt in with either:
 
 - VS Code setting `"codeatlas.telemetry.enabled": true` (extension), or
 - `export CODEATLAS_TELEMETRY=1` (the MCP server and standalone browser view).

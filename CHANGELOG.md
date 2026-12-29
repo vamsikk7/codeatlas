@@ -5,15 +5,16 @@ All notable changes to the CodeAtlas extension are documented here.
 ## [Unreleased]
 
 Planned as 9.4.0, shipping with `@codeatlas/mcp@5.4.0`. CodeAtlas becomes fully local: no account, no sign-in, no
-calls home unless you opt in. Routes now read as the URLs your server actually answers.
+calls home. Routes now read as the URLs your server actually answers.
 
 ### What's new
 
 - **No account, no sign-in.** Every diagram, tool and screen works straight away. The sign-in gate, the account
   header, the login and logout commands and the open-source interest prompt are gone, and CodeAtlas no longer
   fetches anything from codeatlas.live.
-- **Telemetry is off unless you turn it on.** Usage analytics and crash reports are sent only if you set
-  `codeatlas.telemetry.enabled` (extension) or `CODEATLAS_TELEMETRY=1` (MCP server). `DO_NOT_TRACK=1` always wins.
+- **No telemetry.** This release is built without analytics or crash-reporting keys, so it sends no usage data and
+  no crash reports. 9.3.0 sent them unless you opted out. The opt-in switches (`codeatlas.telemetry.enabled`,
+  `CODEATLAS_TELEMETRY=1`) only matter in a build made with keys; `DO_NOT_TRACK=1` always wins.
 - **Routes are the URLs your server answers.** The served path now includes:
   - Express nested routers and `forEach` mounts;
   - Fastify `register(..., { prefix })` across files;
