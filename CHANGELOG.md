@@ -2,6 +2,58 @@
 
 All notable changes to the CodeAtlas extension are documented here.
 
+## [Unreleased]
+
+Planned as 9.4.0, shipping with `@codeatlas/mcp@5.4.0`. CodeAtlas becomes fully local: no account, no sign-in, no
+calls home unless you opt in. Routes now read as the URLs your server actually answers.
+
+### What's new
+
+- **No account, no sign-in.** Every diagram, tool and screen works straight away. The sign-in gate, the account
+  header, the login and logout commands and the open-source interest prompt are gone, and CodeAtlas no longer
+  fetches anything from codeatlas.live.
+- **Telemetry is off unless you turn it on.** Usage analytics and crash reports are sent only if you set
+  `codeatlas.telemetry.enabled` (extension) or `CODEATLAS_TELEMETRY=1` (MCP server). `DO_NOT_TRACK=1` always wins.
+- **Routes are the URLs your server answers.** The served path now includes:
+  - Express nested routers and `forEach` mounts;
+  - Fastify `register(..., { prefix })` across files;
+  - NestJS `@Controller` prefixes;
+  - the Next.js `/api` segment;
+  - JAX-RS class `@Path`;
+  - Expo `+api` routes.
+
+  API Testing sends requests to them, and MCP tools find endpoints by them.
+- **Upgrading the MCP server rebuilds an old index by itself.** An index built by an earlier version is detected on
+  start and rebuilt once, so you never keep the old routes.
+- **New setting `codeatlas.openBrowserOnFirstRun`** to stop the browser view opening on first run.
+
+### Fixed
+
+- **More endpoints found:**
+  - JAX-RS methods with no body (Java interface declarations, Kotlin `fun all() = …`);
+  - Django class-based views whose `as_view()` takes arguments;
+  - handlers imported with destructured `require()`.
+- **`get_function_source` (MCP) finds the handler in more shapes:** class members, imported functions and anonymous
+  route handlers.
+- **API Testing opens much faster:** about 0.5 s instead of 8 s on a typical Express project in our tests. Its
+  results go only to the tab that asked.
+- **The Knowledge Map no longer marks every node as "added"** right after the first index.
+- **The health report no longer lists route handlers as dead code.**
+- **Features opens on multi-service projects** instead of staying on "Loading".
+- **In-memory storage works.** `codeatlas.storage.inMemoryOnly` no longer fails on the first index.
+- **`--storage-dir` with an absolute path** is used as given instead of being created inside the workspace.
+- **The MCP server picks up file changes made in its first moments.**
+- **The "Ready" message counts the entry points actually stored.**
+- **Dependency updates** for security advisories in bundled packages.
+
+### Notes for existing users
+
+- **First MCP start after the upgrade re-indexes once.** The extension already re-indexes on every start.
+- **Telemetry is now opt-in.** To keep sending anonymous usage data, set `codeatlas.telemetry.enabled` to `true`.
+- **Routes changed for the frameworks above.** AI-review findings and comments attached to an old route may not
+  re-attach to the new one.
+- **The minimum VS Code stays 1.85.**
+
 ## [9.3.0] - 2026-08-09
 
 Sign in from the browser view, and a big correctness win: an edit now lights up every layer that depends on it — all the way up to the System Design map.
