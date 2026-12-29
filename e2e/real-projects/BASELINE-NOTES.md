@@ -87,9 +87,13 @@ The two real losses the diff found were fixed before this refresh:
   were removed. The other 13 are unchanged: 12 GraphQL schema fields whose resolvers live elsewhere, and an MSW
   mock.
 
-### Known gaps found on the way (not losses since June)
+### Gaps found on the way (not losses since June)
 
-- Next.js App Router finds 1 of 5 `page.tsx` in js-nextjs, routed `/page`. This was the same at both commits.
-- JAX-RS routes do not yet include the class `@Path` (`GET /{name}` is served at `/pets/{name}`).
-- Expo API routes keep the `+api` suffix (`/api/chat+api`).
-- Django routes whose view comes from another package are anchored to the sibling `views.py`.
+These were found during the refresh and fixed the same day. All of them only raise counts or change route text, so
+the floors above still hold.
+- Next.js App Router pages, routed `/page`: 1e62d35..e085864 and 1d5b991. js-nextjs now finds all 5 `page.tsx`.
+- JAX-RS class `@Path` prefix: 7b866a3.
+- Expo `+api` suffix: 19a44f3.
+- Next.js API routes in arrow, wrapped and re-exported forms: 9faf40e.
+
+Still open: Django routes whose view comes from another package are anchored to the sibling `views.py`.
