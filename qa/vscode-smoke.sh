@@ -3,16 +3,20 @@
 # check that it activates and serves every screen.
 #
 # Usage: bash qa/vscode-smoke.sh <workspace> <outDir> [port]
+#   env VSIX=<file.vsix>: install that packaged extension into the isolated profile and
+#   test it, instead of loading this checkout with --extensionDevelopmentPath. Use it
+#   before a release: it exercises .vscodeignore and the packaged dependencies.
 #
 # The instance gets its own temporary --user-data-dir and --extensions-dir, so the
 # developer's own VS Code, settings, installed extensions and port 7742 are never
 # touched. Run `npm run package` first so dist/ holds the code under test.
+# The default port is 7795: never 7742 (the owner's VS Code) or 7790 (old tabs).
 # Steps: launch, wait for the browser server, screenshot the main routes with
 # qa/screens.mjs, scan the extension-host log for CodeAtlas errors, quit.
 # Exit code 1 on any failure.
 set -uo pipefail
 
-WS="${1:?workspace}"; OUT="${2:?outDir}"; PORT="${3:-7790}"
+WS="${1:?workspace}"; OUT="${2:?outDir}"; PORT="${3:-7795}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 U="$(mktemp -d)"; E="$(mktemp -d)"
 mkdir -p "$U/User"
@@ -29,7 +33,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
-code -n --user-data-dir "$U" --extensions-dir "$E" --extensionDevelopmentPath="$HERE" "$WS" >/dev/null 2>&1
+if [ -n "${VSIX:-}" ]; then
+  code --user-data-dir "$U" --extensions-dir "$E" --install-extension "$VSIX" >/dev/null 2>&1 \
+    || { echo "FAIL vscode-smoke: could not install $VSIX"; exit 1; }
+  installed=$(ls "$E" | grep -c "^codeatlaslive.codeatlas-live-" || true)
+  [ "$installed" = 1 ] || { echo "FAIL vscode-smoke: $VSIX not found in the profile's extensions"; exit 1; }
+  echo "installed: $(ls "$E" | grep "^codeatlaslive.codeatlas-live-")"
+  code -n --user-data-dir "$U" --extensions-dir "$E" "$WS" >/dev/null 2>&1
+else
+  code -n --user-data-dir "$U" --extensions-dir "$E" --extensionDevelopmentPath="$HERE" "$WS" >/dev/null 2>&1
+fi
 
 ready=0
 for _ in $(seq 1 120); do
