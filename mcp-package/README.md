@@ -83,7 +83,7 @@ Each install is bound to ONE workspace. Global installs (`npm i -g`) are blocked
 ## After install
 
 ```bash
-# See what got configured, daemon status, telemetry state:
+# See what got configured, and the daemon status:
 npx codeatlas-mcp doctor
 
 # Re-run wiring (e.g. after upgrading or moving the repo):
@@ -688,14 +688,6 @@ When both the [CodeAtlas VS Code extension](https://marketplace.visualstudio.com
 2. **Restart the client.** MCP servers are loaded at session start, not hot-reloaded. Quit the client app fully (right-click → Quit on macOS) and reopen.
 3. **Check the daemon.** `doctor` shows `Daemon status: running | stopped | not-installed`. If stopped, the daemon's logs are at `~/.config/codeatlas/logs/<id>.err.log`.
 
-### "No telemetry events showing up in my dashboard"
-
-Official 5.4.0 builds contain no telemetry keys, so they send nothing, even with `CODEATLAS_TELEMETRY=1`. In a build made with keys, events are sent only with `CODEATLAS_TELEMETRY=1`, and never while `DO_NOT_TRACK=1` is set. To verify events are firing after opting in:
-```bash
-CODEATLAS_TELEMETRY=1 CODEATLAS_TELEMETRY_DEBUG=1 npx codeatlas-mcp <workspace>
-# Every send attempt + Mixpanel HTTP response logs to stderr.
-```
-
 ### "Postinstall didn't run / daemon didn't start"
 
 Common causes + fixes:
@@ -727,7 +719,7 @@ Two options:
 ## Privacy & security
 
 - **Your code stays local.** All indexing and queries run on your machine; no source is uploaded.
-- **No usage telemetry in 5.4.0.** The official 5.4.0 build contains no telemetry keys and sends nothing. 5.3.0 and earlier are opt-out with `CODEATLAS_TELEMETRY=0`. In a build made with keys, nothing is sent unless you set `CODEATLAS_TELEMETRY=1`. If you opt in, the binary reports adoption and usage events (server boot, version installed or upgraded, per-tool-call name and duration, errors) to Mixpanel (US region) so we can see which tools are useful and where they slow down. Events are keyed by an anonymous SHA-256 machine hash: no source code, no file paths, no commit metadata, no usernames, no accounts. `DO_NOT_TRACK=1` always keeps it off. Set `CODEATLAS_TELEMETRY_DEBUG=1` to see every event on stderr. The event catalogue is in `src/mcp/analytics/mcpAnalytics.ts` in the source repo.
+- **No analytics.** From 5.4.0 the server has no usage analytics at all: no events, no opt-in, no keys. CodeAtlas is open source and fully local. (5.3.0 and earlier sent anonymous usage events unless you set `CODEATLAS_TELEMETRY=0` or `DO_NOT_TRACK=1`.)
 - **Sensitive data scrubbed.** Passwords, tokens, and connection strings are redacted before being written to `.codeatlas/state.db`.
 - **Path-traversal-safe.** Every file lookup is validated against the workspace boundary.
 - **Read-only SQL.** `query_snapshot` enforces SELECT-only access — no mutations, no shell-out.

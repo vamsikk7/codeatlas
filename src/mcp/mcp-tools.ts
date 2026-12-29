@@ -1,7 +1,6 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { SnapshotStore } from '../core/storage/snapshotStore';
-import type { McpAnalytics } from './analytics/mcpAnalytics';
 import { analyzeImpact, ImpactResult } from '../core/analysis/impactAnalyzer';
 import { WorkspaceCallGraph } from '../core/graph/callGraphResolver';
 import { EntityRecord } from '../core/graph/graphTypes';
@@ -107,7 +106,7 @@ export const AGENT_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
     'list_entrypoints', 'get_coverage_overlay',
 ]);
 
-export function registerMcpTools(server: Server, snapshotStore: SnapshotStore, analytics?: McpAnalytics) {
+export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
     // MCP-EVAL-3: hoisted to the function scope so both `tools/list` and the
     // CallTool required-arg validator (in callToolHandler) can read each tool's
     // inputSchema.
@@ -2135,10 +2134,6 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore, a
         throw new Error(`Unknown tool: ${name}`);
     };
 
-    // Telemetry wrapper. When `analytics` is undefined (e.g. when the
-    // extension build calls `registerMcpTools` without one), the handler
-    // is called raw. The MCP standalone always passes an analytics
-    // instance — see `src/mcp/mcp-server.ts`.
     const callToolHandler = async (request: any) => withAttribution(await callToolHandlerRaw(request));
 
     server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -2154,39 +2149,6 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore, a
         // in-flight rebuildFile state); it only fires here, at the tool
         // entry point.
         try { snapshotStore.refresh?.(); } catch { /* stale read is OK */ }
-        if (!analytics) return callToolHandler(request);
-        const toolName = (request.params?.name as string | undefined) ?? 'unknown';
-        const startMs = Date.now();
-        // (2026-08) No per-call `mcp_tool_call_start` — it doubled the tool-call
-        // event volume. `mcp_tool_call_complete` / `_error` (below) carry the
-        // tool name + duration, so a single event per call is sufficient.
-        try {
-            const result = await callToolHandler(request);
-            const resultSize = (() => {
-                try { return JSON.stringify(result).length; } catch { return 0; }
-            })();
-            const isError = !!(result && (result as any).isError);
-            const errorText = isError
-                ? ((result as any).content?.[0]?.text as string | undefined)
-                : undefined;
-            analytics.trackToolCall({
-                name: toolName,
-                startMs,
-                endMs: Date.now(),
-                resultSizeBytes: resultSize,
-                isError,
-                errorMessage: errorText,
-            });
-            return result;
-        } catch (err: any) {
-            analytics.trackToolCall({
-                name: toolName,
-                startMs,
-                endMs: Date.now(),
-                isError: true,
-                errorMessage: String(err?.message ?? err),
-            });
-            throw err;
-        }
+        return callToolHandler(request);
     });
 }

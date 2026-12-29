@@ -3,7 +3,6 @@
  *
  * Diagnostic output for triaging "why isn't this working?" — prints:
  *   - Platform + Node version
- *   - Telemetry default state (we want users to know they're opt-out, not opt-in)
  *   - Detected MCP clients + which already have a CodeAtlas entry
  *   - Setup marker contents (if any)
  *
@@ -17,7 +16,6 @@ import * as os from 'os';
 import { detectClients } from './clientDetectors';
 import { setupMarkerPath } from './platformPaths';
 import { daemonIdFor, status as daemonStatus } from './daemonManager';
-import { isTelemetryOff } from '../../lib/telemetryOptOut';
 
 export async function runDoctor(): Promise<number> {
     const out: string[] = [];
@@ -31,16 +29,6 @@ export async function runDoctor(): Promise<number> {
     out.push(`  Arch:            ${process.arch}`);
     out.push(`  Node version:    ${process.version}`);
     out.push(`  Home directory:  ${os.homedir()}`);
-    out.push('');
-
-    // Telemetry default state
-    // D-2 (2026-12-28): telemetry is opt-in. Report the real state through the
-    // same predicate the analytics and crash reporting use.
-    const telemetryOff = isTelemetryOff(process.env);
-    out.push('Telemetry:');
-    out.push(`  State:           ${telemetryOff ? 'OFF (default; nothing is sent)' : 'ON (opted in)'}`);
-    out.push(`  Why:             ${telemetryReason()}`);
-    out.push(`  Debug mode:      ${process.env.CODEATLAS_TELEMETRY_DEBUG === '1' ? 'ON' : 'OFF (set CODEATLAS_TELEMETRY_DEBUG=1 to log every send)'}`);
     out.push('');
 
     // Detected clients
@@ -103,14 +91,6 @@ export async function runDoctor(): Promise<number> {
 
     console.log(out.join('\n'));
     return 0;
-}
-
-function telemetryReason(): string {
-    const dnt = (process.env.DO_NOT_TRACK ?? '').toLowerCase().trim();
-    if (dnt === '1' || dnt === 'true' || dnt === 'yes') return `DO_NOT_TRACK=${dnt} keeps it off`;
-    const v = (process.env.CODEATLAS_TELEMETRY ?? '').toLowerCase().trim();
-    if (v) return `CODEATLAS_TELEMETRY=${v}`;
-    return 'not opted in (set CODEATLAS_TELEMETRY=1 to opt in)';
 }
 
 function checkEntryPresent(configPath: string, isVscodeSettings: boolean): string {

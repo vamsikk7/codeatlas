@@ -7,7 +7,6 @@ import { WorkspaceBootstrap } from './workspaceBootstrap';
 import { startStandaloneServer, resolveDistDir, type StandaloneServer } from '../standalone/server';
 import { isSurvivableDaemonError, hardenOutboundConnections } from '../standalone/daemonResilience';
 import type { SnapshotStore } from '../core/storage/snapshotStore';
-import { McpAnalytics, hashWorkspaceRoot } from './analytics/mcpAnalytics';
 
 // `MCP_SERVER_VERSION` + `MCP_SERVER_BUILD` are injected at build time by
 // esbuild's `define` from `mcp-package/package.json`. The combined stamp
@@ -170,18 +169,6 @@ async function runServer() {
         }
     });
 
-    // Telemetry. OPT-IN via `CODEATLAS_TELEMETRY=1` (D-2); `DO_NOT_TRACK=1` always wins.
-    // Boot is emitted before any tool registration so we capture every
-    // server start, even ones that fail later.
-    const analytics = new McpAnalytics({
-        mcpServerVersion: SERVER_VERSION,
-        workspaceHash: hashWorkspaceRoot(workspaceRoot),
-        storageDir: parseStorageDirName(),
-        browserMode,
-        readOnly,
-    });
-    analytics.start();
-
     // Bootstrap the workspace: detect codebase, acquire write-lock, init the
     // snapshot if missing, start a file watcher for incremental rebuilds.
     const storageDirName = parseStorageDirName();
@@ -251,7 +238,6 @@ async function runServer() {
                 handleFileDeleted: async (fp) => { if (await bootstrap.handleFileChange?.(fp)) standalone?.notifyRefresh?.(fp); },
             });
             process.stderr.write(`CodeAtlas browser ready: http://localhost:${standalone.port}\n`);
-            analytics.track('mcp_browser_started', { port: standalone.port });
             const serverHandle = standalone;
             bootstrap.setCrossRepoBroadcast(
                 (msg) => serverHandle.broadcast(msg),
@@ -261,27 +247,11 @@ async function runServer() {
         } catch (err: any) {
             // INVARIANT: browser-mode failures must NOT take the MCP server down.
             process.stderr.write(`CodeAtlas: --browser mode failed to start: ${err?.message ?? err}\n`);
-            analytics.track('mcp_browser_start_failed', { error_message: String(err?.message ?? err).slice(0, 500) });
         }
     };
     if (browserMode) bootstrap.onReposReady(startBrowserServerOnce);
 
-    const initStartMs = Date.now();
-    let initialStatus;
-    try {
-        initialStatus = await bootstrap.start();
-        analytics.track('mcp_workspace_init_complete', {
-            duration_ms: Date.now() - initStartMs,
-            status: initialStatus.status,
-            mode: (initialStatus as any).mode ?? 'unknown',
-        });
-    } catch (err: any) {
-        analytics.track('mcp_workspace_init_failed', {
-            duration_ms: Date.now() - initStartMs,
-            error_message: String(err?.message ?? err).slice(0, 500),
-        });
-        throw err;
-    }
+    const initialStatus = await bootstrap.start();
     const snapshotStore = bootstrap.getStore();
 
     // Issue #710 — static export mode runs after init + exits. No tool
@@ -311,7 +281,7 @@ async function runServer() {
     (snapshotStore as any).__multiRepo = () => bootstrap.getMultiRepo();
 
     registerMcpResources(server, snapshotStore);
-    registerMcpTools(server, snapshotStore, analytics);
+    registerMcpTools(server, snapshotStore);
 
     // #509 — push findings-changed notifications to subscribed stdio clients.
     // The MCP SDK lets us emit arbitrary notifications via `server.notification`.
@@ -341,25 +311,12 @@ async function runServer() {
     if (!noStdio) {
         const transport = new StdioServerTransport();
         await server.connect(transport);
-        // No session-start telemetry — sessions are counted on the dashboard.
         const mode = initialStatus.status === 'ready' ? `mode=${initialStatus.mode}` : `status=${initialStatus.status}`;
         process.stderr.write(`CodeAtlas MCP Server running on stdio for workspace: ${workspaceRoot} (${mode}, storage=${storageDirName})\n`);
     } else {
         // Daemon mode — no MCP client over stdio.
         process.stderr.write(`CodeAtlas MCP daemon running browser-only (no stdio) for workspace: ${workspaceRoot}\n`);
     }
-    // One-time notice stating the real telemetry state. Goes to stderr so it
-    // doesn't interfere with the stdio JSON-RPC stream. D-2 (2026-12-28):
-    // telemetry is opt-in, so the default line says nothing is sent.
-    if (!process.env.CODEATLAS_TELEMETRY_NOTICE_SUPPRESS) {
-        process.stderr.write(
-            analytics.enabled
-                ? 'CodeAtlas: anonymous usage telemetry is ON because CODEATLAS_TELEMETRY=1. ' +
-                  'Unset it (or set DO_NOT_TRACK=1) to send nothing. Policy: PRIVACY.md in github.com/vamsikk7/codeatlas.\n'
-                : 'CodeAtlas: telemetry is off — nothing is sent. (Opt in with CODEATLAS_TELEMETRY=1.)\n'
-        );
-    }
-
     // ── --browser mode: diagram browser on localhost ──────────────────────
     // TICKET-PERF-1 — the server is normally bound EARLY (before init) by the
     // `onReposReady` hook registered above, so browsers connect during init.
@@ -379,10 +336,6 @@ async function runServer() {
         shutdownCalled = true;
         bootstrap.stop();
         standalone?.stop().catch(() => { /* ignore shutdown errors */ });
-        // Fire-and-forget — process may exit before the HTTP flush completes.
-        // SIGINT/SIGTERM paths await the shutdown below; the bare `exit` event
-        // can't await, accepted gap.
-        analytics.shutdown().catch(() => { /* swallow */ });
     };
     process.on('exit', onExit);
     process.on('SIGINT', async () => {
@@ -390,7 +343,6 @@ async function runServer() {
             shutdownCalled = true;
             bootstrap.stop();
             standalone?.stop().catch(() => { /* ignore shutdown errors */ });
-            await analytics.shutdown();
         }
         process.exit(0);
     });
@@ -399,7 +351,6 @@ async function runServer() {
             shutdownCalled = true;
             bootstrap.stop();
             standalone?.stop().catch(() => { /* ignore shutdown errors */ });
-            await analytics.shutdown();
         }
         process.exit(0);
     });
@@ -435,7 +386,7 @@ Usage:
                                       custom JSON config that detection missed.
   codeatlas-mcp doctor                Diagnostic dump (platform, Node version,
                                       detected clients, daemon status,
-                                      telemetry state, setup-marker contents).
+                                      setup-marker contents).
   codeatlas-mcp teardown [workspace]  Remove the daemon for this workspace.
                                       Does NOT remove MCP client configs.
   codeatlas-mcp review-pr [repoPath]  One-shot PR review commenter (run it from
@@ -486,11 +437,8 @@ setup flags:
   --dry-run                 Print what would change, don't write.
 
 Environment:
-  CODEATLAS_TELEMETRY=0          Disable anonymous usage telemetry.
-  DO_NOT_TRACK=1                 Industry-standard equivalent.
-  CODEATLAS_TELEMETRY_DEBUG=1    Log every telemetry send attempt (triage).
   CODEATLAS_NO_POSTINSTALL=1     Suppress the post-install banner.
 
-Docs: https://github.com/codeatlaslive/codeatlas-live
+Docs: https://github.com/vamsikk7/codeatlas
 `);
 }
