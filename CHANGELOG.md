@@ -30,6 +30,9 @@ calls home unless you opt in. Routes now read as the URLs your server actually a
 ### Fixed
 
 - **More endpoints found:**
+  - Next.js API routes written as arrow functions, `export default handler;`, wrapped handlers
+    (`withAuth(handler)`, `NextAuth(options)`), `export const GET = …` and re-exports;
+  - Next.js App Router pages that are async server components (as screens), with `app/page.tsx` at `/`;
   - JAX-RS methods with no body (Java interface declarations, Kotlin `fun all() = …`);
   - Django class-based views whose `as_view()` takes arguments;
   - handlers imported with destructured `require()`.
