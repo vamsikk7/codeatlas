@@ -114,12 +114,13 @@ async function probe(workspace) {
         for (const row of repoRows) {
             const t0 = Date.now();
             const res = await s.rpc('tools/call', { name: 'list_entrypoints_paged', arguments: { repoId: row.repoId, limit: 5 } });
-            const total = payloadOf(res).json?.total ?? 0;
+            const page = payloadOf(res);
+            const total = page.json?.total ?? 0;
             const ok = !res.error && res.result?.isError !== true && (row.fileCount ?? 0) > 0;
             calls.push({
                 tool: `list_entrypoints_paged[${row.name}]`, args: { repoId: row.repoId }, ok, ms: Date.now() - t0,
                 error: ok ? undefined : `repo ${row.name}: ${row.fileCount ?? 0} files, ${total} entry points`,
-                bytes: 0,
+                bytes: page.text.length, files: row.fileCount ?? 0, entrypoints: total,
             });
         }
     }
