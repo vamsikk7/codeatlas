@@ -16,7 +16,8 @@
  *   2  routes are the URLs the framework serves (D-8): Express nested mounts,
  *      Fastify `register` prefixes, NestJS `@Controller` prefixes, Next.js
  *      `/api` (route files and `defaultHandler` under pages/api); Nest class
- *      prefixes are no longer endpoints.
+ *      prefixes are no longer endpoints. The stored Knowledge Map no longer
+ *      marks every node of a fresh index as added (F30).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

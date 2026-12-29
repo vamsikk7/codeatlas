@@ -1933,7 +1933,10 @@ export class SyncOrchestrator {
             // Built last so it picks up the freshly-updated workspace state
             // from this initialize() pass. Like the L1 graph this is cheap
             // (iterates already-detected records); no second AST pass.
-            const mapGraph = buildMapGraph(working, undefined, {
+            // F30: compare working against itself, as the L1 graph above
+            // does. With no baseline every node counted as 'added', so a
+            // fresh index showed "22 added · 1 modified" on js-express.
+            const mapGraph = buildMapGraph(working, working, {
                 workspaceRoot: this.workspaceRoot,
                 contentProvider: getWorkingContent,
             });
