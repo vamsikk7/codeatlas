@@ -50,6 +50,15 @@ updates:
       - dependency-name: '@types/node'
         versions: ['>=21']
 
+      # @types/vscode must not be newer than engines.vscode (^1.85.0): vsce
+      # refuses to package otherwise, which breaks release.yml and
+      # publish:ovsx. A bump here on 2026-10-04 did exactly that. Typing
+      # against the floor also keeps code off API that older VS Code builds and
+      # the editors Open VSX serves lack. Raise both together, on purpose.
+      # Guard: src/lib/__tests__/vscodeTypesFloor.test.ts.
+      - dependency-name: '@types/vscode'
+        versions: ['>=1.86']
+
       # Playwright 1.60+ requires Node >=20, and its TypeScript config loader
       # needs 20.19+. It broke `npm run test:e2e` outright. Revisit once the
       # local and CI Node floor is 20.19 or later.
