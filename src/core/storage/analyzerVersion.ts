@@ -19,7 +19,8 @@
  *      prefixes are no longer endpoints. The stored Knowledge Map no longer
  *      marks every node of a fresh index as added (F30). JAX-RS methods with
  *      no block body are detected, and a `@Path` with braces in it is read as
- *      class or method correctly (F34).
+ *      class or method correctly (F34). Django CBVs whose `as_view()` takes
+ *      arguments are detected (F12).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

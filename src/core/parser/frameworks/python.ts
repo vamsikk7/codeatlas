@@ -126,9 +126,10 @@ export const pythonPlugin: FrameworkPlugin = {
                 return { method: methods[0], route, extraMethods: methods.slice(1) };
             },
         },
-        // Django: path('url/', SomeView.as_view()) — CBV
+        // Django: path('url/', SomeView.as_view()) — CBV. F12: `as_view(...)` may
+        // take arguments (`template_name=…`), so match the opening paren only.
         {
-            callPattern: /\bpath\s*\(\s*['"]([^'"]*)['"]\s*,\s*(?:\w+\.)*(\w+)\.as_view\s*\(\s*\)/gi,
+            callPattern: /\bpath\s*\(\s*['"]([^'"]*)['"]\s*,\s*(?:\w+\.)*(\w+)\.as_view\s*\(/gi,
             extract: (m) => ({ method: 'GET', route: `/${m[1]}`, handlerName: m[2] }),
         },
         // Django: path('url/', views.some_func) / path('url/', some_func) — FBV.
@@ -145,9 +146,9 @@ export const pythonPlugin: FrameworkPlugin = {
                 return { method: 'GET', route: `/${m[1]}`, handlerName: handler };
             },
         },
-        // Django: re_path / url with .as_view() — CBV
+        // Django: re_path / url with .as_view() — CBV (F12: arguments allowed)
         {
-            callPattern: /\b(?:re_path|url)\s*\(\s*r?['"]([^'"]*)['"]\s*,\s*(?:\w+\.)*(\w+)\.as_view\s*\(\s*\)/gi,
+            callPattern: /\b(?:re_path|url)\s*\(\s*r?['"]([^'"]*)['"]\s*,\s*(?:\w+\.)*(\w+)\.as_view\s*\(/gi,
             extract: (m) => ({
                 method: 'GET',
                 route: djangoRegexRoute(m[1]),
