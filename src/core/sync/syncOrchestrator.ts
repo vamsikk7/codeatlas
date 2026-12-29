@@ -2103,6 +2103,11 @@ export class SyncOrchestrator {
         // this index knows which analyzer produced it (analyzerVersion.ts).
         this.store.setAnalyzerVersion(ANALYZER_VERSION);
         this.store.save();
+        // F36: report what was stored. The running tally above is only
+        // sometimes decremented when a later pass removes entries (the mobile
+        // component pass never was), so kotlin-android reported 302 APIs for
+        // an index of 98.
+        apiCount = Object.keys(this.store.getWorking().apiIndex ?? {}).length;
         const tComplete = Date.now();
         this.emitProgress('complete', 1.0, `Ready — ${scanResults.length} files, ${apiCount} APIs, ${graphCount} diagrams`);
 
