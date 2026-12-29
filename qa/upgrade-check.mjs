@@ -72,7 +72,16 @@ async function readEntrypoints(bundle, ws, label) {
         }
     });
     child.stderr.on('data', (d) => { stderr += d; });
+    // A server that dies (bad bundle path, crash on load) must fail the check at once with
+    // its own error, not as a 60 s RPC timeout.
+    let exited = null;
+    child.once('exit', (code, signal) => {
+        exited = `${label}: server exited (code ${code}, signal ${signal}): ${stderr.trim().split('\n').slice(-3).join(' | ')}`;
+        for (const [, p] of pending) p({ error: { message: exited } });
+        pending.clear();
+    });
     const rpc = (method, params = {}) => new Promise((resolve) => {
+        if (exited) { resolve({ error: { message: exited } }); return; }
         const id = ++nextId;
         const timer = setTimeout(() => { pending.delete(id); resolve({ error: { message: `timeout after ${CALL_TIMEOUT_MS}ms` } }); }, CALL_TIMEOUT_MS);
         pending.set(id, (m) => { clearTimeout(timer); resolve(m); });
