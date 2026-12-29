@@ -105,6 +105,9 @@ export class WorkspaceBootstrap {
     private status: BootstrapStatus;
     private store: SnapshotStore;
     private orchestrator: SyncOrchestrator | null = null;
+    /** F28: true when the stores served are another process's (UX-55 fallback to the
+     *  extension's `.codeatlas`): they are read and reloaded, never written. */
+    private servingForeignStores = false;
     /** F28: one orchestrator per served store, scoped to its repo root. */
     private repoOrchestrators: Array<{ repoId: string | null; root: string; orch: SyncOrchestrator; store: SnapshotStore }> = [];
 
@@ -185,7 +188,7 @@ export class WorkspaceBootstrap {
      * external chokidar path (which calls this) did not.
      */
     async handleFileChange(filePath: string): Promise<boolean> {
-        if (!this.orchestrator) return false;
+        if (!this.orchestrator || this.servingForeignStores) return false;
         if (shouldIgnoreChange(filePath)) return false;
         const abs = path.isAbsolute(filePath) ? filePath : path.join(this.workspaceRoot, filePath);
         const owner = this.ownerOf(abs);
@@ -455,10 +458,18 @@ export class WorkspaceBootstrap {
             }
         }
         if (!this.orchestrator && this.repoOrchestrators.length > 0) this.orchestrator = this.repoOrchestrators[0].orch;
-        const warning = warnings.length > 0 ? warnings.join('; ') : undefined;
 
-        // Step 5 — start file watcher for incremental rebuilds.
-        this.startWatcher();
+        // Step 5 — start file watcher for incremental rebuilds, only for stores
+        // this process owns. Another process's index (UX-55) is served read-only
+        // and reloaded when its writer flushes, like the no-lock path above.
+        if (ownsStore) {
+            this.startWatcher();
+        } else {
+            this.servingForeignStores = true;
+            warnings.push(`serving the index in ${effectiveStorageDir} read-only; the process that owns it keeps it up to date`);
+            this.startExternalReloadPoller(log);
+        }
+        const warning = warnings.length > 0 ? warnings.join('; ') : undefined;
 
         const working = this.store.getWorking();
         this.status = {
@@ -466,7 +477,7 @@ export class WorkspaceBootstrap {
             fileCount: Object.keys(working.files ?? {}).length,
             apiCount: Object.keys(working.apiIndex ?? {}).length,
             graphCount: Object.keys(working.graphs ?? {}).length,
-            mode: 'read_write',
+            mode: ownsStore ? 'read_write' : 'read_only',
             ...(warning ? { warning } : {}),
         };
         return this.status;
@@ -669,7 +680,7 @@ export class WorkspaceBootstrap {
     }
 
     private async flushRebuild(): Promise<void> {
-        if (!this.orchestrator) return;
+        if (!this.orchestrator || this.servingForeignStores) return;
         const log = this.opts.log ?? ((m: string) => process.stderr.write(`[mcp-watcher] ${m}\n`));
         const paths = [...this.pendingChanges];
         this.pendingChanges.clear();

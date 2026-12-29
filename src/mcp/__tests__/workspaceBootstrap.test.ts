@@ -344,6 +344,29 @@ describe('WorkspaceBootstrap — multi-repo indexing (F28)', () => {
         fs.rmSync(ws, { recursive: true, force: true });
     }, 60_000);
 
+    it('never writes the extension\'s stores it falls back to (UX-55), and says so', async () => {
+        const ws = tmpdir('mcp-multi-f28-ux55-');
+        seedMultiRepo(ws);
+        // The extension's index: multi-repo stores under `.codeatlas`.
+        const ext = new WorkspaceBootstrap(ws, { log: () => { /* */ }, storageDirName: '.codeatlas' });
+        expect((await ext.start()).status).toBe('ready');
+        ext.stop();
+        const extDbs = ['orders-api', 'billing-svc'].map((r) => path.join(ws, r, '.codeatlas', 'state.db'));
+        const before = extDbs.map((f) => fs.readFileSync(f));
+
+        // The MCP daemon (`.codeatlas-sa`) finds no index of its own and reads the extension's.
+        const mcp = new WorkspaceBootstrap(ws, { log: () => { /* */ }, storageDirName: '.codeatlas-sa' });
+        const status = await mcp.start();
+        expect(status.status).toBe('ready');
+        if (status.status === 'ready') expect(status.mode).toBe('read_only');
+        writeFile(ws, 'orders-api/src/server.js',
+            "const app = require('express')();\napp.get('/orders2', function list2(req, res) { res.json([]); });\napp.listen(3000);\n");
+        expect(await mcp.handleFileChange('orders-api/src/server.js')).toBe(false);
+        mcp.stop();
+        extDbs.forEach((f, i) => expect(fs.readFileSync(f).equals(before[i]), f).toBe(true));
+        fs.rmSync(ws, { recursive: true, force: true });
+    }, 60_000);
+
     it('keeps the repos apart under an absolute --storage-dir', async () => {
         const ws = tmpdir('mcp-multi-f28-abs-');
         const storage = path.join(tmpdir('mcp-multi-f28-store-'), 'store');
