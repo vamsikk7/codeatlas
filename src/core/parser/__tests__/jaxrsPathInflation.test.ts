@@ -41,7 +41,7 @@ describe('BUG-EXP-16 — JAX-RS @Path inflation', () => {
     });
 
     it('DOES emit a PATH record for a sub-resource locator (@Path, no HTTP verb)', () => {
-        expect(paths.some(p => p.route === '/{id}/comments'), 'sub-resource locator is a real endpoint').toBe(true);
+        expect(paths.some(p => p.route === '/users/{id}/comments'), 'sub-resource locator is a real endpoint').toBe(true);
     });
 
     it('still emits the HTTP-method records (GET + POST)', () => {

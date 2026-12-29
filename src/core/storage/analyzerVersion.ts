@@ -21,7 +21,8 @@
  *      no block body are detected, and a `@Path` with braces in it is read as
  *      class or method correctly (F34). Django CBVs whose `as_view()` takes
  *      arguments are detected (F12). Expo `+api` routes drop the suffix and
- *      route groups (F35).
+ *      route groups (F35). JAX-RS routes include the resource class `@Path`
+ *      (F39).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

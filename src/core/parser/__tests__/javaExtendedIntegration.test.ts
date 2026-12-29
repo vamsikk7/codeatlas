@@ -422,9 +422,9 @@ describe('JAX-RS: @GET, @POST, @PUT, @DELETE, @Path detection', () => {
         expect(apis.some(a => a.method === 'PATH' && a.route === '/todos')).toBe(false);
         // @GET/@PUT/@DELETE + @Path("/{id}") collapse to a single verb record whose
         // route is the @Path value (not a duplicate `GET /` + `PATH /{id}`).
-        expect(apis.some(a => a.method === 'GET' && a.route === '/{id}')).toBe(true);
-        expect(apis.some(a => a.method === 'PUT' && a.route === '/{id}')).toBe(true);
-        expect(apis.some(a => a.method === 'DELETE' && a.route === '/{id}')).toBe(true);
+        expect(apis.some(a => a.method === 'GET' && a.route === '/todos/{id}')).toBe(true);
+        expect(apis.some(a => a.method === 'PUT' && a.route === '/todos/{id}')).toBe(true);
+        expect(apis.some(a => a.method === 'DELETE' && a.route === '/todos/{id}')).toBe(true);
     });
 
     it('extracts handler name from method following annotation', () => {

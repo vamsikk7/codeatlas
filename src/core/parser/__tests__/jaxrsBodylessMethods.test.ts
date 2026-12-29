@@ -8,6 +8,8 @@
  * `@Path` that belonged to another method, and the endpoint vanished:
  * `GET properties` in Jersey's system-properties example and `GET /pets`
  * (`fun all() = …`) in the Micronaut JAX-RS guide.
+ *
+ * Routes include the resource class's `@Path` (F39).
  */
 import { describe, it, expect } from 'vitest';
 import { detectFrameworkApis } from '../frameworkDetector';
@@ -34,8 +36,8 @@ public interface PropertyNamesResource {
 }
 `;
         expect(rows(src, 'src/main/java/org/example/PropertyNamesResource.java', 'java')).toEqual([
-            'GET / getPropertyNames',
-            'PATH /{name} getProperty',
+            'GET /properties getPropertyNames',
+            'PATH /properties/{name} getProperty',
         ]);
     });
 
@@ -61,9 +63,9 @@ class PetResource(private val petRepository: PetRepository) {
 }
 `;
         expect(rows(src, 'src/main/kotlin/example/micronaut/PetResource.kt', 'kotlin')).toEqual([
-            'GET / all',
-            'GET /{name} byName',
-            'POST / save',
+            'GET /pets all',
+            'GET /pets/{name} byName',
+            'POST /pets save',
         ]);
     });
 
@@ -80,8 +82,8 @@ public class UserResource {
 }
 `;
         expect(rows(src, 'src/main/java/UserResource.java', 'java')).toEqual([
-            'GET /{id} get',
-            'POST / create',
+            'GET /users/{id} get',
+            'POST /users create',
         ]);
     });
 });

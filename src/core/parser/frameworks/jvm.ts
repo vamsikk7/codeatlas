@@ -27,6 +27,7 @@
 
 import type { FrameworkPlugin } from './types';
 import { findNearestFunctionName } from '../frameworkDetector';
+import { isAnnotationOrCommentLine } from '../jvmAnnotationLines';
 
 /**
  * BUG-EXP-16 — text of the JAX-RS annotation block around `idx`. `window` is
@@ -42,12 +43,6 @@ import { findNearestFunctionName } from '../frameworkDetector';
  * `@Path("/{name}")`; the bare verb then deferred to a `@Path` of another
  * method and the endpoint vanished.
  */
-const ANNOTATION_RE = /@[\w.:]+(?:\s*\((?:[^()"']|"[^"]*"|'[^']*'|\([^()]*\))*\))?/g;
-function isAnnotationOrCommentLine(line: string): boolean {
-    const t = line.trim();
-    if (!t || /^(?:\/\/|\/\*|\*)/.test(t)) return true;
-    return t.replace(ANNOTATION_RE, '').replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '').trim() === '';
-}
 function jaxrsAnnotationWindow(src: string, idx: number): { window: string; declSlice: string } {
     const lineStart = (p: number): number => src.lastIndexOf('\n', p - 1) + 1;
     const lineEnd = (p: number): number => { const e = src.indexOf('\n', p); return e < 0 ? src.length : e; };

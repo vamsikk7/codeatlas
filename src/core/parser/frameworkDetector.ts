@@ -9,6 +9,7 @@
  * and API explorers work unchanged.
  */
 
+import { extractJaxrsClassRanges, jaxrsPrefixAt } from './jvmAnnotationLines';
 import type Parser from 'web-tree-sitter';
 import type { ApiRecord, Anchor } from '../graph/graphTypes';
 import type { SupportedLanguage } from './treeSitterParser';
@@ -770,6 +771,8 @@ export function detectFrameworkApis(
     // Compose-aware base path used by both Spring and ASP.NET method-level routes.
     const basePath = isSpring ? springBasePath : aspnetBasePath;
     const nestPrefixes = (language === 'typescript' || language === 'javascript') ? extractNestControllerPrefixes(source) : [];
+    // F39: JAX-RS class-level @Path prefixes, scoped to each class body.
+    const jaxrsRanges = isSpring ? extractJaxrsClassRanges(source) : [];
 
     // For Laravel PHP: extract Route::prefix('...')->group(...) boundaries
     const phpPrefixGroups = language === 'php' ? extractLaravelRoutePrefixes(source) : [];
@@ -845,6 +848,14 @@ export function detectFrameworkApis(
                 const results = !raw ? [] : Array.isArray(raw) ? raw : [raw];
                 for (const result of results) {
                     let route = (isSpring || language === 'csharp') ? combinePaths(basePath, result.route) : result.route;
+                    // F39: a JAX-RS route (`@GET`…, or a `@Path` method/locator) takes
+                    // the `@Path` of its enclosing resource class. Case-sensitive on
+                    // purpose: Micronaut's `@Get("/x")` is not JAX-RS.
+                    if (jaxrsRanges.length > 0 && /^@(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|Path)\b/.test(match[0])
+                        && /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|PATH)$/.test(result.method)) {
+                        const jaxrsPrefix = jaxrsPrefixAt(jaxrsRanges, match.index);
+                        if (jaxrsPrefix) route = combinePaths(jaxrsPrefix, route.startsWith('/') ? route : '/' + route);
+                    }
                     // F16: NestJS method decorator → prefix of the enclosing @Controller.
                     if (nestPrefixes.length > 0 && match[0].startsWith('@') && /^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD|ALL)$/.test(result.method)) {
                         const nestPrefix = nestPrefixAt(nestPrefixes, match.index);
