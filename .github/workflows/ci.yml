@@ -25,8 +25,10 @@ jobs:
       - name: Install webview dependencies
         run: cd webview-ui && npm ci
 
+      # Exit code, not a grep for "error TS": the grep passed whenever tsc
+      # did not run at all.
       - name: TypeScript type-check (extension host)
-        run: npm run lint 2>&1 | grep -v "@babel/traverse" | grep "error TS" && exit 1 || true
+        run: npm run lint
 
       - name: TypeScript type-check (webview)
         run: cd webview-ui && npx tsc --noEmit
@@ -36,6 +38,17 @@ jobs:
 
       - name: Build webview
         run: cd webview-ui && npm run build
+
+      - name: Unit tests (extension + webview)
+        run: npm test
+
+      # Package exactly as release.yml does. vsce refuses to package when, for
+      # example, @types/vscode is newer than engines.vscode; that broke every
+      # packaging path from 2026-10-04 to 2026-12-29 while this workflow only
+      # built. vsce 3 needs Node 20.
+      - name: Package VSIX
+        if: matrix.node-version == 20
+        run: npx @vscode/vsce package -o codeatlas-ci.vsix
 
   security:
     runs-on: ubuntu-latest
