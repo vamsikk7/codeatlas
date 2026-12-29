@@ -196,7 +196,7 @@
   },
   "js-nextjs": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 4,
+    "minApiCount": 8,
     "minFeatureClusters": 15,
     "minFileCount": 66,
     "minFileGraphs": 66,
@@ -204,10 +204,10 @@
     "minFlowGraphsWithDecision": 33,
     "minGraphCount": 226,
     "minMicroservices": 1,
-    "minMobileItemCount": 3,
+    "minMobileItemCount": 7,
     "minRouteApiCount": 1,
     "minSequenceGraphs": 30,
-    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
+    "notes": "refreshed 2026-12-29 (D-4); entry-point floors raised 2026-12-29 evening with per-entry evidence (BASELINE-NOTES.md, \"Floors raised\")"
   },
   "js-serverless-examples": {
     "minAnonymousResolutionRate": 0.81,
@@ -526,7 +526,7 @@
   },
   "ts-hono": {
     "minAnonymousResolutionRate": 1,
-    "minApiCount": 47,
+    "minApiCount": 48,
     "minFeatureClusters": 12,
     "minFileCount": 44,
     "minFileGraphs": 44,
@@ -535,9 +535,9 @@
     "minGraphCount": 331,
     "minMicroservices": 10,
     "minMobileItemCount": 5,
-    "minRouteApiCount": 42,
+    "minRouteApiCount": 43,
     "minSequenceGraphs": 71,
-    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
+    "notes": "refreshed 2026-12-29 (D-4); entry-point floors raised 2026-12-29 evening with per-entry evidence (BASELINE-NOTES.md, \"Floors raised\")"
   },
   "ts-nestjs": {
     "minAnonymousResolutionRate": 0,
@@ -556,7 +556,7 @@
   },
   "ts-nextjs-pages": {
     "minAnonymousResolutionRate": 0.07,
-    "minApiCount": 1039,
+    "minApiCount": 1190,
     "minFeatureClusters": 809,
     "minFileCount": 21784,
     "minFileGraphs": 21763,
@@ -564,10 +564,10 @@
     "minFlowGraphsWithDecision": 10485,
     "minGraphCount": 70849,
     "minMicroservices": 21,
-    "minMobileItemCount": 783,
-    "minRouteApiCount": 256,
+    "minMobileItemCount": 883,
+    "minRouteApiCount": 307,
     "minSequenceGraphs": 7960,
-    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
+    "notes": "refreshed 2026-12-29 (D-4); entry-point floors raised 2026-12-29 evening with per-entry evidence (BASELINE-NOTES.md, \"Floors raised\")"
   },
   "ts-nuxt": {
     "minAnonymousResolutionRate": 0,
@@ -586,7 +586,7 @@
   },
   "ts-react-native": {
     "minAnonymousResolutionRate": 0.66,
-    "minApiCount": 114,
+    "minApiCount": 117,
     "minFeatureClusters": 89,
     "minFileCount": 345,
     "minFileGraphs": 344,
@@ -595,9 +595,9 @@
     "minGraphCount": 1373,
     "minMicroservices": 69,
     "minMobileItemCount": 97,
-    "minRouteApiCount": 17,
+    "minRouteApiCount": 20,
     "minSequenceGraphs": 257,
-    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
+    "notes": "refreshed 2026-12-29 (D-4); entry-point floors raised 2026-12-29 evening with per-entry evidence (BASELINE-NOTES.md, \"Floors raised\")"
   },
   "ts-remix": {
     "minAnonymousResolutionRate": 0,
@@ -631,7 +631,7 @@
   },
   "ts-trpc": {
     "minAnonymousResolutionRate": 0,
-    "minApiCount": 11,
+    "minApiCount": 14,
     "minFeatureClusters": 8,
     "minFileCount": 25,
     "minFileGraphs": 24,
@@ -639,9 +639,9 @@
     "minFlowGraphsWithDecision": 4,
     "minGraphCount": 88,
     "minMicroservices": 1,
-    "minMobileItemCount": 6,
-    "minRouteApiCount": 5,
+    "minMobileItemCount": 8,
+    "minRouteApiCount": 6,
     "minSequenceGraphs": 35,
-    "notes": "refreshed 2026-12-29 (D-4): every drop explained per entry point in BASELINE-NOTES.md"
+    "notes": "refreshed 2026-12-29 (D-4); entry-point floors raised 2026-12-29 evening with per-entry evidence (BASELINE-NOTES.md, \"Floors raised\")"
   }
 }

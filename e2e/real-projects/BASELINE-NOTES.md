@@ -97,3 +97,31 @@ the floors above still hold.
 - Next.js API routes in arrow, wrapped and re-exported forms: 9faf40e.
 
 Still open: Django routes whose view comes from another package are anchored to the sibling `views.py`.
+
+## 2026-12-29 (evening): floors raised for five repos, and F37b
+
+The fixes above raised the entry-point counts of five repos, so their `minApiCount`, `minRouteApiCount` and
+`minMobileItemCount` floors move up to the observed values. Graph and cluster floors are unchanged. Every entry
+was classified from `d8823d7` (the refresh above) to the F37b tree with `ops/tools/api-diff/classify2.py`.
+
+| Repo | Entry points | Lost | Gained | What changed |
+|---|---|---|---|---|
+| js-nextjs | 4 → 8 | 1 rerouted | 5 | `app/page.tsx` routed `/`; 4 async `page.tsx` screens (F37) |
+| ts-trpc | 11 → 14 | 0 | 3 | `pages/api/trpc/[trpc].ts` (F29); 2 Pages Router screens |
+| ts-hono | 47 → 48 | 0 | 1 | `pages/api/[...route].ts` (F29) |
+| ts-react-native | 114 → 117 | 8 rerouted | 11 | Expo `+api` URLs without the suffix (F35); 3 new routes |
+| ts-nextjs-pages | 1039 → 1190 | 81 rerouted, 49 removed | 281 | see below |
+
+ts-nextjs-pages, checked entry by entry:
+- All 200 new entries are `page.*` screens under `app/` or Pages Router files (149), or API routes under
+  `pages/api/` and `route.*` files (51).
+- All 81 reroutes are `app/**/page.*` screens moving from `/page` to the folder's URL.
+- All 49 removed entries are components under an App Router `app/` directory, such as `Header.tsx`, `avatar.tsx` or
+  `components/CheckoutForm.tsx`. None is a `page.*` file. 28 went with 1d5b991 (files with a Next.js marker).
+  The other 21 went with **F37b**: an `app/` directory that holds any `page.*` file is a Next.js root, and its other
+  files are not screens. F37b removed 22 in all; the 22nd, `app/Dashboard.tsx`, had been added by F37 the same day. Expo Router `app/` directories have no `page.*`, so they keep every file as a route;
+  ts-react-native is unchanged by F37b. Guard: `src/core/sync/__tests__/nextAppRouterComponents.test.ts`.
+
+The full run that produced these values (all 43 repos, `UPDATE_EXPECTATIONS=1` into a scratch copy) put no repo
+below its floor. Other repos also sit above their floors (java-spring-kafka, go-fiber, js-serverless-examples,
+ruby-rails and others), but their floors stay where they are until each gain is explained per entry.
