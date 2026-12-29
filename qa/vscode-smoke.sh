@@ -3,6 +3,7 @@
 # check that it activates and serves every screen.
 #
 # Usage: bash qa/vscode-smoke.sh <workspace> <outDir> [port]
+#   env EXTRA_SETTINGS='"codeatlas.x": true, ...': extra settings.json entries.
 #   env VSIX=<file.vsix>: install that packaged extension into the isolated profile and
 #   test it, instead of loading this checkout with --extensionDevelopmentPath. Use it
 #   before a release: it exercises .vscodeignore and the packaged dependencies.
@@ -24,7 +25,7 @@ U="$(mktemp -d)"; E="$(mktemp -d)"
 mkdir -p "$U/User"
 cat > "$U/User/settings.json" <<JSON
 { "codeatlas.browserPort": $PORT, "codeatlas.openBrowserOnFirstRun": false, "telemetry.telemetryLevel": "off", "workbench.startupEditor": "none",
-  "security.workspace.trust.enabled": false, "update.mode": "none", "extensions.autoUpdate": false }
+  "security.workspace.trust.enabled": false, "update.mode": "none", "extensions.autoUpdate": false${EXTRA_SETTINGS:+, $EXTRA_SETTINGS} }
 JSON
 
 cleanup() {
