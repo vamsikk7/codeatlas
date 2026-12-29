@@ -1,0 +1,1 @@
+{ "name": "orders-api", "version": "1.0.0", "main": "src/server.js", "dependencies": { "express": "^4.21.2" } }
