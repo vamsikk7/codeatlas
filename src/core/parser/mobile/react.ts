@@ -81,6 +81,25 @@ function inferScreenRoute(filePath: string): string {
     return '/' + (filePath.split('/').pop()?.replace(/\.\w+$/, '') ?? '');
 }
 
+/**
+ * F37 (2026-12-29): in the Next.js App Router only `page.*` files are routes;
+ * components, server actions and `_private` folders under `app/` are not
+ * screens. Expo Router also uses `app/`, where every file is a route, so a
+ * non-page file is excluded only when it is in a `_private` folder or carries
+ * Next.js markers (`'use client'` / `'use server'`, an import from `next`) and
+ * no React Native / Expo import.
+ */
+function isNextAppRouterNonPage(source: string, filePath: string): boolean {
+    const m = /(?:^|\/)(?:src\/)?app\/(.*)$/.exec(filePath);
+    if (!m) return false;
+    const rel = m[1];
+    if (/(?:^|\/)page\.[jt]sx?$/.test(rel)) return false;
+    if (isReactNativeFile(source) || /from\s+['"]expo(?:-[\w-]+)?(?:\/[^'"]*)?['"]/.test(source)) return false;
+    if (/(?:^|\/)_[^/]+\//.test(rel)) return true;                       // Next private folder
+    return /^\s*['"]use (?:client|server)['"]/m.test(source.slice(0, 300))
+        || /from\s+['"]next(?:\/[^'"]*)?['"]/.test(source);
+}
+
 function detectReactItems(source: string, filePath: string, language: SupportedLanguage): ApiRecord[] {
     if (language !== 'javascript' && language !== 'typescript') return [];
     if (isTestFile(filePath)) return [];
@@ -91,7 +110,8 @@ function detectReactItems(source: string, filePath: string, language: SupportedL
     // A file is a candidate screen location only when it isn't a framework
     // special file (_layout / _app / 404 / not-found / …) and isn't a
     // script/mock/build path (BUG-VERIFY-5).
-    const isScreenCandidate = !isScreenSpecialFile(filePath) && !isNonScreenLocation(filePath);
+    const isScreenCandidate = !isScreenSpecialFile(filePath) && !isNonScreenLocation(filePath)
+        && !isNextAppRouterNonPage(source, filePath);
 
     // Screens: export default in page/screen directories
     if (isReactScreenPath(filePath) && isScreenCandidate) {

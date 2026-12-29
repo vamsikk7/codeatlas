@@ -35,6 +35,21 @@ describe('Next.js App Router screens (F37)', () => {
             .toEqual([]);
     });
 
+    // In the App Router only page.* files are routes. Expo Router also uses app/,
+    // where every file is a route, so the exclusion keys on Next.js markers.
+    it('does not read Next.js components under app/ as screens', () => {
+        expect(screens('const Alert = () => null;\nexport default Alert;\n', 'src/app/_components/alert.tsx')).toEqual([]);
+        expect(screens("'use client';\nexport default function Dashboard() { return null; }", 'app/Dashboard.tsx')).toEqual([]);
+        expect(screens("'use server';\nexport default async function revalidate() {}", 'app/server-actions.ts')).toEqual([]);
+        expect(screens("import { useRouter } from 'next/navigation';\nexport default function Registry() { return null; }", 'app/AntdRegistry.tsx'))
+            .toEqual([]);
+    });
+
+    it('keeps Expo Router routes under app/', () => {
+        expect(screens("import { Link } from 'expo-router';\nexport default function Settings() { return null; }", 'app/settings.tsx'))
+            .toEqual(['/settings Settings']);
+    });
+
     it('still ignores components next to the page', () => {
         expect(screens('export default function ChildrenWrapper() { return null; }', 'app/search/children-wrapper.tsx'))
             .toEqual([]);
