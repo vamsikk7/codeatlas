@@ -71,7 +71,7 @@ const WEBVIEW_PRESENT = fs.existsSync(path.join(WEBVIEW_DIST, 'index.html'));
     });
 
     it('binds to a free port and serves index.html on /', async () => {
-        const body = await httpGet(`http://localhost:${server.port}/`);
+        const body = await httpGet(`http://127.0.0.1:${server.port}/`);
         expect(body.toLowerCase()).toContain('<html');
     });
 
@@ -81,7 +81,7 @@ const WEBVIEW_PRESENT = fs.existsSync(path.join(WEBVIEW_DIST, 'index.html'));
         const assets = fs.readdirSync(path.join(WEBVIEW_DIST, 'assets'));
         const indexJs = assets.find(f => f.endsWith('.js'));
         if (!indexJs) { return; /* defensive — should always be present */ }
-        const res = await httpGetStatus(`http://localhost:${server.port}/assets/${indexJs}`);
+        const res = await httpGetStatus(`http://127.0.0.1:${server.port}/assets/${indexJs}`);
         expect(res.status).toBe(200);
     });
 
@@ -130,7 +130,7 @@ const WEBVIEW_PRESENT = fs.existsSync(path.join(WEBVIEW_DIST, 'index.html'));
         // The cascade broadcaster uses the shared builder, so the home-screen
         // counts stay complete after every save (it once sent a stripped copy).
         const msgs = await new Promise<any[]>((resolve) => {
-            const ws = new WebSocket(`ws://localhost:${server.port}`);
+            const ws = new WebSocket(`ws://127.0.0.1:${server.port}`);
             const received: any[] = [];
             const done = () => { try { ws.close(); } catch { /* ignore */ } resolve(received); };
             const timer = setTimeout(done, 2500);
@@ -183,7 +183,7 @@ function httpGetStatus(url: string): Promise<{ status: number }> {
  */
 function wsRoundtrip(port: number, send: any[], expectedReplies: number): Promise<any[]> {
     return new Promise((resolve, reject) => {
-        const ws = new WebSocket(`ws://localhost:${port}`);
+        const ws = new WebSocket(`ws://127.0.0.1:${port}`);
         const received: any[] = [];
         let timer: ReturnType<typeof setTimeout>;
 
