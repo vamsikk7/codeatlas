@@ -33,6 +33,8 @@ calls home unless you opt in. Routes now read as the URLs your server actually a
   - JAX-RS methods with no body (Java interface declarations, Kotlin `fun all() = …`);
   - Django class-based views whose `as_view()` takes arguments;
   - handlers imported with destructured `require()`.
+- **Multi-repo workspaces work in the MCP server.** In a folder of several projects each repo is indexed on its own
+  and answers tools called with its `repoId`. Before, the first repo held everything and the others were empty.
 - **`get_function_source` (MCP) finds the handler in more shapes:** class members, imported functions and anonymous
   route handlers.
 - **API Testing opens much faster:** about 0.5 s instead of 8 s on a typical Express project in our tests. Its
