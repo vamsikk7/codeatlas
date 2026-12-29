@@ -63,6 +63,18 @@ describe('nextAppRouterRoots / isNextAppRouterComponent (F37b)', () => {
         expect([...roots].sort()).toEqual(['src/app/', 'web/app/']);
     });
 
+    it('never treats an Expo Router app/ (it has _layout.*) as a Next.js root, even with a page.* route', () => {
+        const roots = nextAppRouterRoots(['mobile/app/_layout.tsx', 'mobile/app/page.tsx', 'mobile/app/profile.tsx']);
+        expect([...roots]).toEqual([]);
+    });
+
+    it('keeps a file that imports react-native or expo, whatever its root', () => {
+        const roots = new Set(['web/app/']);
+        expect(isNextAppRouterComponent('web/app/Native.tsx', roots, 'import { View } from "react-native";')).toBe(false);
+        expect(isNextAppRouterComponent('web/app/Expo.tsx', roots, 'import { Link } from "expo-router";')).toBe(false);
+        expect(isNextAppRouterComponent('web/app/Header.tsx', roots, 'export default function Header() {}')).toBe(true);
+    });
+
     it('treats every non-page file under a Next.js root as a component', () => {
         const roots = new Set(['web/app/']);
         expect(isNextAppRouterComponent('web/app/Header.tsx', roots)).toBe(true);

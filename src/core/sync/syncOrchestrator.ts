@@ -1159,7 +1159,7 @@ export class SyncOrchestrator {
                     );
                     for (const a of newFrameworkApis) apis.push(a);
                     const jsMobileItems = detectMobileItems(code, result.relativePath, jsLang)
-                        .filter((m) => m.method !== 'SCREEN' || !isNextAppRouterComponent(result.relativePath, nextRoots));
+                        .filter((m) => m.method !== 'SCREEN' || !isNextAppRouterComponent(result.relativePath, nextRoots, code));
                     for (const api of [...apis, ...jsMobileItems]) {
                         this.store.updateWorkingApi(api.apiId, api);
                         apiCount++;
@@ -2520,7 +2520,7 @@ export class SyncOrchestrator {
                 // plus this one (a new page.* can make its app/ dir a Next.js root).
                 const rebuildNextRoots = nextAppRouterRoots([...Object.keys(this.store.getWorking().files), relativePath]);
                 const rebuildMobileItems = detectMobileItems(code, relativePath, rebuildLang)
-                    .filter((m) => m.method !== 'SCREEN' || !isNextAppRouterComponent(relativePath, rebuildNextRoots));
+                    .filter((m) => m.method !== 'SCREEN' || !isNextAppRouterComponent(relativePath, rebuildNextRoots, code));
                 // Issue #423 Pattern A: ALL three detectors (Express + framework
                 // + mobile) ran during the initial scan (syncOrchestrator.ts:577,
                 // 591) and seeded working.apiIndex. The rebuild path historically
