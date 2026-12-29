@@ -20,7 +20,10 @@ set -uo pipefail
 WS="${1:?workspace}"; OUT="${2:?outDir}"; PORT="${3:-7795}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 # fixture:<name> runs on a fresh copy of qa/fixtures/<name> (see qa/fixtures/materialize.mjs).
-case "$WS" in fixture:*) WS="$(node "$HERE/qa/fixtures/materialize.mjs" "${WS#fixture:}")" || exit 1;; esac
+case "$WS" in
+  fixture:*) WS="$(node "$HERE/qa/fixtures/materialize.mjs" "${WS#fixture:}")" || exit 1;;
+  *qa/fixtures/*) echo "FAIL vscode-smoke: $WS is a QA fixture; pass fixture:<name> so its manifests are restored"; exit 1;;
+esac
 U="$(mktemp -d)"; E="$(mktemp -d)"
 mkdir -p "$U/User"
 cat > "$U/User/settings.json" <<JSON

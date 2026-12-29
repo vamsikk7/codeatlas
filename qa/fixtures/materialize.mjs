@@ -49,7 +49,14 @@ export function materialize(name, destDir) {
 }
 
 export function resolveWorkspace(arg) {
-    return arg.startsWith('fixture:') ? materialize(arg.slice('fixture:'.length)) : arg;
+    if (arg.startsWith('fixture:')) return materialize(arg.slice('fixture:'.length));
+    // A fixture used in place has no package.json / go.mod / requirements.txt (they are stored
+    // as *.fixture), so it would be indexed as a different, broken project. Refuse it.
+    const rel = path.relative(HERE, path.resolve(arg));
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+        throw new Error(`${arg} is a QA fixture; pass fixture:${rel.split(path.sep)[0]} so its manifests are restored`);
+    }
+    return arg;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
