@@ -330,6 +330,57 @@ describe('MCP Tools', () => {
         expect(scopedRoutes).toEqual(['/b']);
     });
 
+    // F43 (2026-12-29): in a multi-repo workspace the status reported the primary
+    // repo's counts as if they were the workspace's (1 file and 2 APIs on a
+    // three-repo fixture), so an agent could conclude the other repos were empty.
+    it('get_workspace_status multi-repo reports workspace totals and per-repo counts; repoId scopes (F43)', async () => {
+        const mockServer = { setRequestHandler: vi.fn() } as unknown as Server;
+        const snap = (files: number, apis: number) => ({
+            files: Object.fromEntries(Array.from({ length: files }, (_, i) => [`f${i}.js`, {}])),
+            apiIndex: Object.fromEntries(Array.from({ length: apis }, (_, i) => [`GET:/r${i}`, {}])),
+            graphs: { g1: {} },
+        });
+        const storeA = { getWorking: () => snap(1, 2) };
+        const storeB = { getWorking: () => snap(4, 3) };
+        const storeC = { getWorking: () => snap(5, 0) };
+        const mockStore = { getWorking: vi.fn().mockReturnValue(storeA.getWorking()) } as unknown as SnapshotStore;
+        (mockStore as any).__bootstrapStatus = () => ({ status: 'ready', fileCount: 1, apiCount: 2, graphCount: 1, mode: 'read_write' });
+        (mockStore as any).__multiRepo = () => ({
+            aggregator: {},
+            repos: [
+                { repoId: 'ra', name: 'orders-api', rootPath: 'orders-api' },
+                { repoId: 'rb', name: 'billing-svc', rootPath: 'billing-svc' },
+                { repoId: 'rc', name: 'catalog-go', rootPath: 'catalog-go' },
+            ],
+            repoStores: new Map([['ra', storeA], ['rb', storeB], ['rc', storeC]]),
+            primaryRepoId: 'ra',
+        });
+        registerMcpTools(mockServer, mockStore);
+        const callHandler = (mockServer.setRequestHandler as any).mock.calls[1][1];
+
+        const all = JSON.parse((await callHandler({ params: { name: 'get_workspace_status', arguments: {} } })).content[0].text);
+        expect(all.status).toBe('ready');
+        expect(all.workspaceMode).toBe('multi');
+        expect(all.scope).toBe('workspace');
+        expect(all.fileCount).toBe(10);
+        expect(all.apiCount).toBe(5);
+        expect(all.graphCount).toBe(3);
+        expect(all.repos).toEqual([
+            { repoId: 'ra', name: 'orders-api', rootPath: 'orders-api', primary: true, fileCount: 1, apiCount: 2, graphCount: 1 },
+            { repoId: 'rb', name: 'billing-svc', rootPath: 'billing-svc', primary: false, fileCount: 4, apiCount: 3, graphCount: 1 },
+            { repoId: 'rc', name: 'catalog-go', rootPath: 'catalog-go', primary: false, fileCount: 5, apiCount: 0, graphCount: 1 },
+        ]);
+
+        const one = JSON.parse((await callHandler({ params: { name: 'get_workspace_status', arguments: { repoId: 'rb' } } })).content[0].text);
+        expect(one.scope).toBe('rb');
+        expect(one.fileCount).toBe(4);
+        expect(one.apiCount).toBe(3);
+
+        const unknown = await callHandler({ params: { name: 'get_workspace_status', arguments: { repoId: 'nope' } } });
+        expect(unknown.isError).toBe(true);
+        expect(unknown.content[0].text).toMatch(/unknown repoId/i);
+    });
+
     it('MCP-EVAL-3: returns a clean error for missing schema-required args instead of crashing', async () => {
         const mockServer = { setRequestHandler: vi.fn() } as unknown as Server;
         const mockStore = { getWorking: vi.fn().mockReturnValue({ files: {}, apiIndex: {}, graphs: {} }), refresh: vi.fn() } as unknown as SnapshotStore;

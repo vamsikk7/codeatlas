@@ -253,8 +253,8 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore, a
                 },
                 {
                     name: 'get_workspace_status',
-                    description: 'Return the bootstrap status of the workspace: ready / initializing / not_a_codebase / read_only / error. Use this BEFORE other tool calls when launching against an unknown workspace — if the workspace isn\'t a codebase, every other tool returns empty data and this is the canonical place to find out why.',
-                    inputSchema: { type: 'object', properties: { repoId: { type: 'string', description: 'UX-66 multi-repo MCP — scope to this repo (from `list_repos`). Optional; defaults to the primary repo.' } } } as any,
+                    description: 'Return the bootstrap status of the workspace: ready / initializing / not_a_codebase / read_only / error. Use this BEFORE other tool calls when launching against an unknown workspace — if the workspace isn\'t a codebase, every other tool returns empty data and this is the canonical place to find out why. In a multi-repo workspace the counts are the whole workspace\'s, and `repos` lists each repo\'s `repoId` and its own counts; pass `repoId` here or to other tools to scope to one repo.',
+                    inputSchema: { type: 'object', properties: { repoId: { type: 'string', description: 'Multi-repo workspaces: report this repo\'s counts (from `list_repos` or `repos` here). Optional; by default the counts are the whole workspace\'s.' } } } as any,
                 },
                 {
                     name: 'get_health_report',
@@ -1300,6 +1300,32 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore, a
                     status.workspaceMode = 'multi';
                     status.repoCount = multi.repos.length;
                     status.primaryRepoId = multi.primaryRepoId;
+                    // F43: the bootstrap counts are the primary repo's. Report every
+                    // repo's own counts, and the workspace totals at the top level
+                    // (or one repo's, with `repoId`), so an agent never mistakes the
+                    // primary for the whole workspace.
+                    const count = (o: unknown) => Object.keys((o as object | undefined) ?? {}).length;
+                    const repos = multi.repos.map((r: any) => {
+                        const w = multi.repoStores.get(r.repoId)?.getWorking?.();
+                        return {
+                            repoId: r.repoId, name: r.name, rootPath: r.rootPath,
+                            primary: r.repoId === multi.primaryRepoId,
+                            fileCount: count(w?.files), apiCount: count(w?.apiIndex), graphCount: count(w?.graphs),
+                        };
+                    });
+                    const repoId = (args as any)?.repoId as string | undefined;
+                    const scoped = repoId ? repos.find((r: any) => r.repoId === repoId) : undefined;
+                    if (repoId && !scoped) {
+                        return { isError: true, content: [{ type: 'text', text: `Unknown repoId "${repoId}". Known repos: ${repos.map((r: any) => `${r.repoId} (${r.name})`).join(', ')}.` }] };
+                    }
+                    status.scope = scoped ? scoped.repoId : 'workspace';
+                    if (status.status === 'ready') {
+                        const sum = (k: 'fileCount' | 'apiCount' | 'graphCount') => repos.reduce((n: number, r: any) => n + r[k], 0);
+                        status.fileCount = scoped ? scoped.fileCount : sum('fileCount');
+                        status.apiCount = scoped ? scoped.apiCount : sum('apiCount');
+                        status.graphCount = scoped ? scoped.graphCount : sum('graphCount');
+                    }
+                    status.repos = repos;
                 } else {
                     status.workspaceMode = 'single';
                 }

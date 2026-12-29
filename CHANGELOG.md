@@ -40,7 +40,9 @@ calls home unless you opt in. Routes now read as the URLs your server actually a
   `app/components/…`) are no longer listed as screens; only `page.*` files are. Expo Router apps keep every file
   under `app/` as a route.
 - **Multi-repo workspaces work in the MCP server.** In a folder of several projects each repo is indexed on its own
-  and answers tools called with its `repoId`. Before, the first repo held everything and the others were empty.
+  and answers tools called with its `repoId`. Before, the first repo held everything and the others were empty. `get_workspace_status`
+  reports the whole workspace's file and entry-point counts and lists each repo with its own; pass `repoId` to
+  scope it to one repo.
 - **`get_function_source` (MCP) finds the handler in more shapes:** class members, imported functions and anonymous
   route handlers.
 - **API Testing opens much faster:** about 0.5 s instead of 8 s on a typical Express project in our tests. Its
