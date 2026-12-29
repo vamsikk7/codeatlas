@@ -40,10 +40,10 @@ function extractGlobPatterns(markdown: string): Set<string> {
     return found;
 }
 
-describe('scanner ignore list — doc / code sync (ADR-035-adjacent)', () => {
-    it('docs/scanner-ignore-list.md exists', () => {
-        expect(fs.existsSync(DOC_PATH)).toBe(true);
-    });
+// docs/ is not part of the public repository (.gitignore), so a clean
+// checkout, CI included, has no doc to compare against. The sync check runs
+// where the doc exists (maintainer checkouts) and is skipped elsewhere.
+describe.skipIf(!fs.existsSync(DOC_PATH))('scanner ignore list — doc / code sync (ADR-035-adjacent)', () => {
 
     it('every DEFAULT_IGNORE_PATTERNS entry appears in the doc', () => {
         const doc = fs.readFileSync(DOC_PATH, 'utf8');
