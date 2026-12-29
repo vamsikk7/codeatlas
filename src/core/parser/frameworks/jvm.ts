@@ -29,23 +29,47 @@ import type { FrameworkPlugin } from './types';
 import { findNearestFunctionName } from '../frameworkDetector';
 
 /**
- * BUG-EXP-16 — text of the JAX-RS annotation block around `idx`. `window`
- * spans from the previous declaration/statement boundary (`}` / `;` / `{`, so
- * a backward scan can't bleed into a SIBLING method) through the start of this
- * declaration; `declSlice` is just this member's own annotation-through-body
- * head, used to tell a type declaration (class/interface/enum) from a method.
- * The forward end stops at the first `{` (capped at 400 chars) — for a `@Path`
- * whose route contains braces (`@Path("/{id}")`) that's the brace inside the
- * route, which is fine: the window still captures any sibling `@GET`/`@Path`.
+ * BUG-EXP-16 — text of the JAX-RS annotation block around `idx`. `window` is
+ * this member's annotation block (the annotation, comment and blank lines
+ * around it) through the end of its declaration line; `declSlice` is just
+ * `idx` through that line, used to tell a type declaration (class/interface/
+ * enum) from a method.
+ *
+ * F34 (2026-12-29): the window is built from lines, not braces. It used to end
+ * at the first `{` after `idx`, but a method with no body of its own (a Java
+ * interface declaration ending in `;`, a Kotlin expression body `= …`) has no
+ * such brace, so the window ran on into the NEXT member and found its
+ * `@Path("/{name}")`; the bare verb then deferred to a `@Path` of another
+ * method and the endpoint vanished.
  */
+const ANNOTATION_RE = /@[\w.:]+(?:\s*\((?:[^()"']|"[^"]*"|'[^']*'|\([^()]*\))*\))?/g;
+function isAnnotationOrCommentLine(line: string): boolean {
+    const t = line.trim();
+    if (!t || /^(?:\/\/|\/\*|\*)/.test(t)) return true;
+    return t.replace(ANNOTATION_RE, '').replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '').trim() === '';
+}
 function jaxrsAnnotationWindow(src: string, idx: number): { window: string; declSlice: string } {
-    const braceIdx = src.indexOf('{', idx);
-    const declEnd = braceIdx >= 0 ? Math.min(braceIdx + 1, idx + 400) : Math.min(src.length, idx + 400);
-    const backStart = Math.max(0, idx - 400);
-    const back = src.slice(backStart, idx);
-    const boundary = Math.max(back.lastIndexOf('}'), back.lastIndexOf(';'), back.lastIndexOf('{'));
-    const blockStart = boundary >= 0 ? backStart + boundary + 1 : backStart;
-    return { window: src.slice(blockStart, declEnd), declSlice: src.slice(idx, declEnd) };
+    const lineStart = (p: number): number => src.lastIndexOf('\n', p - 1) + 1;
+    const lineEnd = (p: number): number => { const e = src.indexOf('\n', p); return e < 0 ? src.length : e; };
+    // Backward: the annotation/comment lines directly above this one.
+    let start = lineStart(idx);
+    for (let i = 0; i < 30 && start > 0; i++) {
+        const prev = lineStart(start - 1);
+        if (!isAnnotationOrCommentLine(src.slice(prev, start - 1))) break;
+        start = prev;
+    }
+    // Forward: through further annotation lines to the end of the declaration
+    // line. When the declaration shares this line (`@GET public X f() {`), stop here.
+    let end = lineEnd(idx);
+    if (isAnnotationOrCommentLine(src.slice(idx, end))) {
+        let p = end + 1;
+        for (let i = 0; i < 30 && p < src.length; i++) {
+            end = lineEnd(p);
+            if (!isAnnotationOrCommentLine(src.slice(p, end))) break;
+            p = end + 1;
+        }
+    }
+    return { window: src.slice(start, end), declSlice: src.slice(idx, end) };
 }
 
 export const javaSpringPlugin: FrameworkPlugin = {

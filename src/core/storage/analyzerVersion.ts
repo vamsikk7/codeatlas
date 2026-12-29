@@ -17,7 +17,9 @@
  *      Fastify `register` prefixes, NestJS `@Controller` prefixes, Next.js
  *      `/api` (route files and `defaultHandler` under pages/api); Nest class
  *      prefixes are no longer endpoints. The stored Knowledge Map no longer
- *      marks every node of a fresh index as added (F30).
+ *      marks every node of a fresh index as added (F30). JAX-RS methods with
+ *      no block body are detected, and a `@Path` with braces in it is read as
+ *      class or method correctly (F34).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.
