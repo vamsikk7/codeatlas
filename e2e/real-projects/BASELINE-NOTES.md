@@ -91,7 +91,7 @@ The two real losses the diff found were fixed before this refresh:
 
 These were found during the refresh and fixed the same day. All of them only raise counts or change route text, so
 the floors above still hold.
-- Next.js App Router pages, routed `/page`: 1e62d35..e085864 and 1d5b991. js-nextjs now finds all 5 `page.tsx`.
+- Next.js App Router pages, routed `/page`: e085864 and 1d5b991. js-nextjs now finds all 5 `page.tsx`.
 - JAX-RS class `@Path` prefix: 7b866a3.
 - Expo `+api` suffix: 19a44f3.
 - Next.js API routes in arrow, wrapped and re-exported forms: 9faf40e.
