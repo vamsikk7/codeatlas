@@ -27,7 +27,11 @@ export function materialize(name, destDir) {
     if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) {
         throw new Error(`unknown fixture "${name}" (have: ${listFixtures().join(', ')})`);
     }
-    const dest = destDir ? path.resolve(destDir) : fs.mkdtempSync(path.join(os.tmpdir(), `qa-fixture-${name}-`));
+    // A temp parent keeps the copy's own folder named after the fixture, so the
+    // workspace name in screenshots and MCP output reads "mono-nx-polyglot".
+    const dest = destDir
+        ? path.resolve(destDir)
+        : path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qa-fixture-')), name);
     fs.cpSync(src, dest, {
         recursive: true,
         // Index state from a run inside the source tree is not part of the fixture.
