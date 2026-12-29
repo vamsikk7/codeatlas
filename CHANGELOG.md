@@ -36,6 +36,9 @@ calls home unless you opt in. Routes now read as the URLs your server actually a
   - JAX-RS methods with no body (Java interface declarations, Kotlin `fun all() = …`);
   - Django class-based views whose `as_view()` takes arguments;
   - handlers imported with destructured `require()`.
+- **Fewer false screens in Next.js.** Components that sit next to App Router pages (`app/Header.tsx`,
+  `app/components/…`) are no longer listed as screens; only `page.*` files are. Expo Router apps keep every file
+  under `app/` as a route.
 - **Multi-repo workspaces work in the MCP server.** In a folder of several projects each repo is indexed on its own
   and answers tools called with its `repoId`. Before, the first repo held everything and the others were empty.
 - **`get_function_source` (MCP) finds the handler in more shapes:** class members, imported functions and anonymous
