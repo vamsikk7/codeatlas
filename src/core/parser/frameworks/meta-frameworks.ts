@@ -56,6 +56,20 @@ function underApi(route: string): string {
     return route === '/' ? '/api' : `/api${route}`;
 }
 
+/**
+ * F35 (2026-12-29): Expo Router serves any `name+api.ts` file under `app/` at its path
+ * without the `+api` suffix and without `(group)` segments, and the file need
+ * not live under `app/api/` (D-8). Returns null for any other file.
+ */
+function expoApiRoute(filePath: string): string | null {
+    if (!/\+api\.[jt]sx?$/.test(filePath)) return null;
+    const route = inferRouteFromFilePath(filePath, ['src/app/', 'app/']);
+    if (route === null) return null;
+    const segments = route.replace(/\+api$/, '').replace(/\/index$/, '')
+        .split('/').filter((seg) => seg && !/^\(.*\)$/.test(seg));
+    return '/' + segments.join('/');
+}
+
 export const metaFrameworksPlugin: FrameworkPlugin = {
     id: 'meta-frameworks',
     name: 'Meta-frameworks (Next.js / Nuxt / Remix / SvelteKit / tRPC)',
@@ -65,6 +79,8 @@ export const metaFrameworksPlugin: FrameworkPlugin = {
         {
             callPattern: /export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s*\(/gi,
             extract: (m, ctx) => {
+                const expo = expoApiRoute(ctx.filePath);
+                if (expo !== null) return { method: m[1].toUpperCase(), route: expo, handlerName: m[1] };
                 const route = inferRouteFromFilePath(ctx.filePath, ['app/api/', 'src/app/api/']);
                 return route ? { method: m[1].toUpperCase(), route: underApi(route), handlerName: m[1] } : null;
             },
