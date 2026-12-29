@@ -3,6 +3,7 @@
 // the way an AI assistant would, and report what works.
 //
 // Usage: node qa/mcp-probe.mjs <outDir> <workspace> [<workspace> ...]
+//   <workspace>: a path, or fixture:<name> for a fresh copy of qa/fixtures/<name>
 //   env: QA_MCP_BUNDLE (default mcp-package/dist/mcp-server.js)
 //
 // Per workspace it spawns a fresh server (throwaway HOME and storage dir, no browser),
@@ -19,6 +20,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveWorkspace } from './fixtures/materialize.mjs';
 
 const [outDir, ...workspaces] = process.argv.slice(2);
 if (!outDir || workspaces.length === 0) {
@@ -148,11 +150,12 @@ async function probe(workspace) {
 fs.mkdirSync(outDir, { recursive: true });
 const results = [];
 for (const w of workspaces) {
-    const r = await probe(w);
+    const r = await probe(resolveWorkspace(w));
+    r.label = w.startsWith('fixture:') ? w : path.basename(r.workspace);
     results.push(r);
     const failed = (r.calls ?? []).filter((c) => !c.ok);
     const tag = r.fatal || failed.length ? 'FAIL' : 'OK  ';
-    console.log(`${tag} ${path.basename(r.workspace)} ready=${r.readyMs}ms files=${r.status?.fileCount ?? '?'} entrypoints=${r.entrypoints ?? '?'} repos=${r.repoCount ?? '?'} sample="${r.sampleEntry ?? '-'}" calls=${(r.calls ?? []).length - failed.length}/${(r.calls ?? []).length}${r.fatal ? ` fatal=${r.fatal}` : ''}`);
+    console.log(`${tag} ${r.label} ready=${r.readyMs}ms files=${r.status?.fileCount ?? '?'} entrypoints=${r.entrypoints ?? '?'} repos=${r.repoCount ?? '?'} sample="${r.sampleEntry ?? '-'}" calls=${(r.calls ?? []).length - failed.length}/${(r.calls ?? []).length}${r.fatal ? ` fatal=${r.fatal}` : ''}`);
     for (const f of failed) console.log(`       ✗ ${f.tool}: ${f.error}`);
 }
 fs.writeFileSync(path.join(outDir, 'mcp-report.json'), JSON.stringify(results, null, 2));

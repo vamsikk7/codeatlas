@@ -3,6 +3,7 @@
 // older release, instead of serving the older release's routes.
 //
 // Usage: node qa/upgrade-check.mjs <oldBundle> <newBundle> <workspace> [<outFile>]
+//   <workspace>  a path, or fixture:<name> for a copy of qa/fixtures/<name>
 //   <oldBundle>  e.g. an extracted mcp 5.3.0 tarball: <dir>/package/dist/mcp-server.js
 //   <newBundle>  the bundle under test (best: the one inside `npm pack` output)
 //
@@ -24,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveWorkspace } from './fixtures/materialize.mjs';
 
 const [oldBundleArg, newBundleArg, workspaceArg, outFile] = process.argv.slice(2);
 if (!oldBundleArg || !newBundleArg || !workspaceArg) {
@@ -32,7 +34,7 @@ if (!oldBundleArg || !newBundleArg || !workspaceArg) {
 }
 const OLD = path.resolve(oldBundleArg);
 const NEW = path.resolve(newBundleArg);
-const WS = path.resolve(workspaceArg);
+const WS = path.resolve(resolveWorkspace(workspaceArg));
 const PRELOAD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'egress-preload.cjs');
 const READY_TIMEOUT_MS = Number(process.env.QA_MCP_READY_MS ?? 240_000);
 const CALL_TIMEOUT_MS = Number(process.env.QA_MCP_CALL_MS ?? 60_000);

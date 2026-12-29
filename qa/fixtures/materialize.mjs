@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// qa/fixtures/materialize.mjs: copy a QA fixture to a temp dir, with real manifest names.
+//
+// The fixtures' dependency manifests are stored as `<name>.fixture` (package.json.fixture,
+// requirements.txt.fixture, go.mod.fixture) so GitHub's dependency graph does not read them.
+// They are never installed, but under their real names their version ranges (next ^14.2.0,
+// fastify ^4.28.0, ...) raised Dependabot alerts on the public repo. The copy gets the real
+// names back, which is what CodeAtlas detects frameworks and workspaces from.
+//
+// CLI: node qa/fixtures/materialize.mjs <fixture-name> [<destDir>]
+//      prints the path of the copy (a new temp dir unless <destDir> is given).
+// API: resolveWorkspace(arg) returns `arg` unchanged, or for `fixture:<name>` a fresh copy.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SUFFIX = '.fixture';
+
+export function listFixtures() {
+    return fs.readdirSync(HERE, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+}
+
+export function materialize(name, destDir) {
+    const src = path.join(HERE, name);
+    if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) {
+        throw new Error(`unknown fixture "${name}" (have: ${listFixtures().join(', ')})`);
+    }
+    const dest = destDir ? path.resolve(destDir) : fs.mkdtempSync(path.join(os.tmpdir(), `qa-fixture-${name}-`));
+    fs.cpSync(src, dest, {
+        recursive: true,
+        // Index state from a run inside the source tree is not part of the fixture.
+        filter: (p) => !/(^|[\\/])(\.codeatlas[^\\/]*|var|node_modules)([\\/]|$)/.test(path.relative(src, p)),
+    });
+    const rename = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            const p = path.join(dir, e.name);
+            if (e.isDirectory()) rename(p);
+            else if (e.name.endsWith(SUFFIX)) fs.renameSync(p, p.slice(0, -SUFFIX.length));
+        }
+    };
+    rename(dest);
+    return dest;
+}
+
+export function resolveWorkspace(arg) {
+    return arg.startsWith('fixture:') ? materialize(arg.slice('fixture:'.length)) : arg;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    const [name, dest] = process.argv.slice(2);
+    if (!name) {
+        console.error(`usage: node qa/fixtures/materialize.mjs <fixture-name> [<destDir>]\nfixtures: ${listFixtures().join(', ')}`);
+        process.exit(2);
+    }
+    console.log(materialize(name, dest));
+}
