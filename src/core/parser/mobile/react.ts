@@ -43,7 +43,7 @@ const SCREEN_SPECIAL_BASENAMES = new Set([
     'layout', '_layout', 'loading', 'error', 'global-error',
     'not-found', '+not-found', 'template', 'default',
     'robots', 'sitemap', 'manifest', 'favicon',
-    '+html', '+native-intent',
+    '+html', '+native-intent', '+middleware', // F37: Expo Router server middleware
 ]);
 
 function isScreenSpecialFile(filePath: string): boolean {
@@ -73,7 +73,8 @@ function inferScreenRoute(filePath: string): string {
         route = route.replace(/\([^)]+\)\//g, '');
         // Strip _layout files (Expo Router layout files)
         route = route.replace(/\/?_layout\.\w+$/, '');
-        route = route.replace(/\/page\.\w+$/, '').replace(/(?:^|\/)index\.\w+$/, '').replace(/\.\w+$/, '');
+        // F37: `app/page.tsx` (no slash before `page`) is the root route.
+        route = route.replace(/(?:^|\/)page\.\w+$/, '').replace(/(?:^|\/)index\.\w+$/, '').replace(/\.\w+$/, '');
         if (!route.startsWith('/')) route = '/' + route;
         return route.replace(/\/+$/, '') || '/';
     }
@@ -94,9 +95,12 @@ function detectReactItems(source: string, filePath: string, language: SupportedL
 
     // Screens: export default in page/screen directories
     if (isReactScreenPath(filePath) && isScreenCandidate) {
-        const defaultExport = /export\s+default\s+(?:function|class)\s+(\w+)/g;
+        // F37: App Router pages are usually async server components
+        // (`export default async function Page()`); Pages Router files often
+        // end with `export default Name;`.
+        const defaultExport = /export\s+default\s+(?:(?:async\s+)?function\s*\*?\s*|class\s+)(\w+)|^export\s+default\s+([A-Z]\w*)\s*;?[ \t]*$/gm;
         while ((m = defaultExport.exec(source)) !== null) {
-            const name = m[1];
+            const name = m[1] ?? m[2];
             if (!seen.has(`screen:${name}`)) {
                 seen.add(`screen:${name}`);
                 const route = inferScreenRoute(filePath);
