@@ -29,7 +29,7 @@ describe('buildProbeRequest', () => {
 
     it('Ollama: GET /api/tags on the default port when no endpoint set', () => {
         const req = buildProbeRequest({ provider: 'ollama' });
-        expect(req.url).toBe('http://localhost:11434/api/tags');
+        expect(req.url).toBe('http://127.0.0.1:11434/api/tags');
         expect(req.method).toBe('GET');
         expect(req.headers.Authorization).toBeUndefined();
     });

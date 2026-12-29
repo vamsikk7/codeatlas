@@ -589,7 +589,7 @@
                 "codeatlas.llmEndpoint": {
                     "type": "string",
                     "default": "",
-                    "description": "Custom endpoint URL for LLM API. Used when provider is 'ollama' or 'custom'. Leave empty for provider defaults. Example: http://localhost:11434/v1/chat/completions"
+                    "description": "Custom endpoint URL for LLM API. Used when provider is 'ollama' or 'custom'. Leave empty for provider defaults. Example: http://127.0.0.1:11434/v1/chat/completions"
                 },
                 "codeatlas.evidenceGateEnabled": {
                     "type": "boolean",

@@ -33,7 +33,7 @@ const DEFAULT_ENDPOINTS: Record<string, string> = {
     openai: 'https://api.openai.com/v1/models',
     openrouter: 'https://openrouter.ai/api/v1/models',
     anthropic: 'https://api.anthropic.com/v1/messages',
-    ollama: 'http://localhost:11434/api/tags',
+    ollama: 'http://127.0.0.1:11434/api/tags',
 };
 
 const PROBE_TIMEOUT_MS = 10000;
@@ -59,7 +59,7 @@ export function buildProbeRequest(cfg: LlmProbeConfig): {
         // pull. Otherwise use whatever they typed (already a probe URL).
         const root = endpointOverride
             ? endpointOverride.replace(/\/v1\/chat\/completions\/?$/, '').replace(/\/+$/, '')
-            : 'http://localhost:11434';
+            : 'http://127.0.0.1:11434';
         return {
             url: root.endsWith('/api/tags') ? root : `${root}/api/tags`,
             method: 'GET',

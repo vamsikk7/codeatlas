@@ -47,6 +47,10 @@ calls home unless you opt in. Routes now read as the URLs your server actually a
 - **Features opens on multi-service projects** instead of staying on "Loading".
 - **In-memory storage works.** `codeatlas.storage.inMemoryOnly` no longer fails on the first index.
 - **`--storage-dir` with an absolute path** is used as given instead of being created inside the workspace.
+- **Ollama works out of the box on Node 18.** The built-in Ollama endpoints now use `127.0.0.1`, where Ollama
+  listens. On Node 18 (older VS Code builds, `@codeatlas/mcp` on Node 18), `localhost` resolved to `::1` and the
+  connection was refused. If you set `codeatlas.llmEndpoint` to `http://localhost:11434/…` yourself, use
+  `127.0.0.1` there too.
 - **The MCP server picks up file changes made in its first moments.**
 - **The "Ready" message counts the entry points actually stored.**
 - **Dependency updates** for security advisories in bundled packages.

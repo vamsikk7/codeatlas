@@ -11,7 +11,8 @@ const PROVIDER_URLS: Record<string, string> = {
     openrouter: 'https://openrouter.ai/api/v1/chat/completions',
     openai: 'https://api.openai.com/v1/chat/completions',
     anthropic: 'https://api.anthropic.com/v1/messages',
-    ollama: 'http://localhost:11434/v1/chat/completions',
+    // F33: 127.0.0.1, where Ollama listens; Node 18 resolves localhost to ::1 first.
+    ollama: 'http://127.0.0.1:11434/v1/chat/completions',
 };
 
 /**

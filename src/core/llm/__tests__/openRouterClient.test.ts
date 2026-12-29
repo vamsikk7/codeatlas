@@ -38,7 +38,7 @@ describe('sendOpenRouterRequest — endpoint resolution', () => {
     it('uses ollama URL for ollama provider', async () => {
         mockFetch.mockReturnValueOnce(mockJsonResponse({ choices: [{ message: { content: 'ok' } }] }));
         await sendOpenRouterRequest(makeConfig({ provider: 'ollama', apiKey: '' }), [{ role: 'user', content: 'test' }]);
-        expect(mockFetch.mock.calls[0][0]).toBe('http://localhost:11434/v1/chat/completions');
+        expect(mockFetch.mock.calls[0][0]).toBe('http://127.0.0.1:11434/v1/chat/completions');
     });
 
     it('endpoint override takes precedence over provider URL', async () => {

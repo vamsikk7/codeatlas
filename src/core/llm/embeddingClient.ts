@@ -21,7 +21,7 @@
 export interface EmbeddingProviderConfig {
     /** Provider id — used to pick the SDK + URL pattern. */
     provider: 'ollama' | 'openai' | 'custom' | 'disabled';
-    /** Endpoint URL. Ollama default: `http://localhost:11434`.
+    /** Endpoint URL. Ollama default: `http://127.0.0.1:11434`.
      *  OpenAI default: `https://api.openai.com/v1`. */
     endpoint?: string;
     /** Model name. Ollama: `nomic-embed-text`. OpenAI: `text-embedding-3-small`. */
@@ -113,7 +113,7 @@ async function ollamaEmbed(
     fetchImpl: typeof fetch,
     signal?: AbortSignal,
 ): Promise<EmbeddingResult | null> {
-    const endpoint = (config.endpoint ?? 'http://localhost:11434').replace(/\/$/, '');
+    const endpoint = (config.endpoint ?? 'http://127.0.0.1:11434').replace(/\/$/, ''); // F33: not localhost (::1 on Node 18)
     const model = config.model ?? 'nomic-embed-text';
     const url = `${endpoint}/api/embeddings`;
     const timer = withTimeout(config.timeoutMs ?? 15_000, signal);

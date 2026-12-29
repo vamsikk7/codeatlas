@@ -4588,7 +4588,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
             // Ollama: no key needed, just confirm configuration
             if (provider === 'ollama') {
-                const endpoint = config.get<string>('llmEndpoint', '') || 'http://localhost:11434/v1/chat/completions';
+                const endpoint = config.get<string>('llmEndpoint', '') || 'http://127.0.0.1:11434/v1/chat/completions'; // F33
                 const model = config.get<string>('llmModel', 'llama3');
                 llmNamingService.configure('', model, provider);
                 analytics.track('llm_api_key_set', { provider, model });
