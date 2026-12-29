@@ -28,6 +28,7 @@ import { MONOREPO_DB_FILE } from '../core/storage/monorepoDbSchema';
 import type { RepoRow } from '../core/storage/storeInterfaces';
 import { WorkspaceScanner } from '../core/scanner/workspaceScanner';
 import { resolveStorageDir } from '../core/storage/storageDir';
+import { ANALYZER_VERSION } from '../core/storage/analyzerVersion';
 
 export type BootstrapStatus =
     | { status: 'not_a_codebase'; scanned: number; supportedFiles: number; reason: string }
@@ -374,10 +375,23 @@ export class WorkspaceBootstrap {
         // state; the caller broadcasts a refresh once init completes).
         try { await this.onReposReadyCb?.(); } catch { /* server-bind best-effort */ }
 
-        // Step 4 — initialize if no state.db, else load existing.
+        // Step 4 — initialize if there is no index or it was built by an
+        // older analyzer, else load the existing one.
+        // An index from an older analyzer (unstamped = 9.3.0 / mcp 5.3.0) can
+        // hold routes this build no longer produces, and the drift scan below
+        // only re-parses files whose content changed. Rebuild it, but only
+        // when this process owns the store: under the UX-55 fallback the store
+        // is the extension's `.codeatlas` index, guarded by another lock.
         this.orchestrator = new SyncOrchestrator(this.workspaceRoot, this.store, new CommentStore());
-        if (!dbExists || Object.keys(this.store.getWorking().files ?? {}).length === 0) {
-            log('no state.db / empty snapshot — running SyncOrchestrator.initialize() …');
+        const builtBy = this.store.getAnalyzerVersion() ?? 1;
+        const ownsStore = !(this.multiRepo && effectiveStorageDir !== storageDir);
+        const noIndex = !dbExists || Object.keys(this.store.getWorking().files ?? {}).length === 0;
+        const outdated = builtBy < ANALYZER_VERSION;
+        let warning: string | undefined;
+        if (noIndex || (outdated && ownsStore)) {
+            log(noIndex
+                ? 'no state.db / empty snapshot — running SyncOrchestrator.initialize() …'
+                : `index was built by analyzer v${builtBy}; this build is v${ANALYZER_VERSION} — rebuilding it …`);
             const t0 = Date.now();
             try {
                 const result = await this.orchestrator.initialize();
@@ -391,6 +405,12 @@ export class WorkspaceBootstrap {
             }
         } else {
             log(`existing snapshot loaded: ${Object.keys(this.store.getWorking().files).length} files`);
+            if (builtBy > ANALYZER_VERSION) {
+                log(`index was built by a newer analyzer (v${builtBy} > v${ANALYZER_VERSION}); serving it as is`);
+            } else if (outdated) {
+                warning = `the index in ${effectiveStorageDir} was built by an older CodeAtlas (analyzer v${builtBy}, this build is v${ANALYZER_VERSION}) and belongs to another process; some routes may be out of date until it is rebuilt`;
+                log(warning);
+            }
             // #829b (#818 finding) — files changed while this daemon was
             // DOWN are invisible until their next watcher event ("No
             // working changes to replay" on a dirty tree). Rebuild drifted
@@ -409,6 +429,7 @@ export class WorkspaceBootstrap {
             apiCount: Object.keys(working.apiIndex ?? {}).length,
             graphCount: Object.keys(working.graphs ?? {}).length,
             mode: 'read_write',
+            ...(warning ? { warning } : {}),
         };
         return this.status;
     }

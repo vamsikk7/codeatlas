@@ -1,0 +1,24 @@
+/**
+ * The generation of the analyzer that produced a stored index (`state.db`).
+ *
+ * Bump `ANALYZER_VERSION` when the same source code would now produce a
+ * different index: other routes, apiIds, nodes or edges. A process that opens
+ * an index stamped with a lower version rebuilds it instead of serving it.
+ * Indexes written by 9.3.0 / mcp 5.3.0 and earlier carry no stamp and count as
+ * version 1.
+ *
+ * The VS Code extension rebuilds on every activation, so this matters for the
+ * MCP daemon (`@codeatlas/mcp`), which reuses an existing `state.db` and only
+ * re-parses files whose content changed.
+ *
+ * History:
+ *   1  implicit: unstamped indexes (9.3.0 / mcp 5.3.0 and earlier).
+ *   2  routes are the URLs the framework serves (D-8): Express nested mounts,
+ *      Fastify `register` prefixes, NestJS `@Controller` prefixes, Next.js
+ *      `/api`; Nest class prefixes are no longer endpoints.
+ */
+export const ANALYZER_VERSION = 2;
+
+/** Key of the stamp in the `settings` table. `SqliteStore.clear()` wipes that
+ *  table, in old builds too, so a full rebuild by any version drops the stamp. */
+export const ANALYZER_VERSION_KEY = 'analyzer_version';

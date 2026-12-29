@@ -15,6 +15,7 @@ import { LazyGraphMap, makeLazyGraphsProxy, getLazyGraphMap } from './lazyGraphM
 import type { IRepoStore } from './storeInterfaces';
 import { parseGraphId } from '../graph/graphIdBuilder';
 import { resolveStorageDir } from './storageDir';
+import { ANALYZER_VERSION_KEY } from './analyzerVersion';
 
 const STORAGE_DIR = '.codeatlas';
 const LEGACY_STATE_FILE = 'state.json';
@@ -159,6 +160,37 @@ export class SnapshotStore implements IRepoStore {
     /** IPersistentStore — schema version stamped on persisted rows. ADR-034 Phase A. */
     getSchemaVersion(): number {
         return CURRENT_SCHEMA_VERSION;
+    }
+
+    /**
+     * The analyzer generation this index was built by, or null when it carries
+     * no stamp (built by 9.3.0 / mcp 5.3.0 or earlier). See analyzerVersion.ts.
+     */
+    getAnalyzerVersion(): number | null {
+        if (!this.initialized) return null;
+        try {
+            const row = this.sqlite.get(`SELECT value_json FROM settings WHERE key = ?`, [ANALYZER_VERSION_KEY]);
+            if (!row) return null;
+            const v = JSON.parse(String(row.value_json));
+            return typeof v === 'number' && Number.isFinite(v) ? v : null;
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Record that a full build by analyzer `version` produced this index. The
+     * row reaches disk with the next `save()`, so call it right before the
+     * save that ends a full build: if that save fails, the disk keeps its old
+     * stamp (or none) along with its old content.
+     */
+    setAnalyzerVersion(version: number): void {
+        if (!this.initialized) return;
+        this.sqlite.run(
+            `INSERT INTO settings (key, value_json) VALUES (?, ?)
+             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`,
+            [ANALYZER_VERSION_KEY, JSON.stringify(version)],
+        );
     }
 
     /**

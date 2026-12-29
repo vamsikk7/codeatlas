@@ -58,6 +58,7 @@ import { analyzeHealth } from '../analysis/healthAnalyzer';
 import type { LlmNamingService } from '../llm/llmNamingService';
 import { refineDomainsWithLlm, mergeRefinedDomainNames, type DomainLlmCall } from '../llm/domainLlmRefiner';
 import { SnapshotStore } from '../storage/snapshotStore';
+import { ANALYZER_VERSION } from '../storage/analyzerVersion';
 import { CommentStore } from '../storage/commentStore';
 import type { FileRecord, DiagramGraph, FeatureCluster } from '../graph/graphTypes';
 
@@ -2095,6 +2096,9 @@ export class SyncOrchestrator {
 
         // Set baseline from working
         this.store.setBaselineFromWorking();
+        // Stamp the full build in the same write, so a daemon that reopens
+        // this index knows which analyzer produced it (analyzerVersion.ts).
+        this.store.setAnalyzerVersion(ANALYZER_VERSION);
         this.store.save();
         const tComplete = Date.now();
         this.emitProgress('complete', 1.0, `Ready — ${scanResults.length} files, ${apiCount} APIs, ${graphCount} diagrams`);

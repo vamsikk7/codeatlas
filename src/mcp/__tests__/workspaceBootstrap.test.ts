@@ -7,6 +7,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { WorkspaceBootstrap, classifyWorkspace, shouldIgnoreChange } from '../workspaceBootstrap';
+import { SnapshotStore } from '../../core/storage/snapshotStore';
+import { ANALYZER_VERSION } from '../../core/storage/analyzerVersion';
 
 describe('shouldIgnoreChange — watcher noise filter (BUG-EXP-14 follow-up)', () => {
     it('ignores non-source noise so a watcher add-storm cannot fan out cascadeRefresh', () => {
@@ -367,4 +369,111 @@ describe('WorkspaceBootstrap — #829b external-state tracking', () => {
         wb2.stop();
         fs.rmSync(dir, { recursive: true, force: true });
     }, 30_000);
+});
+
+describe('WorkspaceBootstrap — analyzer version (upgrade path)', () => {
+    // An index written by an older analyzer (every 9.3.0 / mcp 5.3.0 install,
+    // which never stamped one) can hold routes the current analyzer no longer
+    // produces, e.g. NestJS routes without their @Controller prefix. The MCP
+    // daemon reuses an existing state.db, and its drift scan only rebuilds
+    // files whose content changed, so without a version check those routes
+    // would be served until each file is edited.
+    const SRC = `
+        const router = require('express').Router();
+        router.get('/hello', function hello(req, res) { res.send('hi'); });
+        module.exports = router;
+    `;
+
+    /** Index `dir`, then overwrite the /hello route and the stamp the way an
+     *  older build's index would look. Source files are left untouched so the
+     *  startup drift scan has nothing to rebuild. */
+    async function seedIndex(dir: string, stamp: number | null): Promise<void> {
+        writeFile(dir, 'src/app.js', SRC);
+        const wb = new WorkspaceBootstrap(dir, { log: () => { /* */ } });
+        expect((await wb.start()).status).toBe('ready');
+        expect(wb.getStore().getAnalyzerVersion()).toBe(ANALYZER_VERSION);
+        wb.stop();
+
+        const store = new SnapshotStore(dir);
+        await store.load();
+        for (const kind of ['baseline', 'working'] as const) {
+            const snap = kind === 'baseline' ? store.getBaseline() : store.getWorking();
+            const hello = Object.values(snap.apiIndex).find((a: any) => a.route === '/hello') as any;
+            expect(hello, `${kind} has /hello`).toBeDefined();
+            hello.route = '/stale-route';
+        }
+        store.save();
+        if (stamp === null) {
+            store.getSqliteStore().run(`DELETE FROM settings WHERE key = ?`, ['analyzer_version']);
+        } else {
+            store.getSqliteStore().run(
+                `INSERT INTO settings (key, value_json) VALUES (?, ?)
+                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`,
+                ['analyzer_version', JSON.stringify(stamp)],
+            );
+        }
+        store.getSqliteStore().flush();
+        store.close();
+    }
+
+    function routes(wb: WorkspaceBootstrap, kind: 'baseline' | 'working'): string[] {
+        const snap = kind === 'baseline' ? wb.getStore().getBaseline() : wb.getStore().getWorking();
+        return Object.values(snap.apiIndex).map((a: any) => a.route).sort();
+    }
+
+    it('rebuilds an unstamped index (written by 9.3.0 / mcp 5.3.0) although no file changed', async () => {
+        const dir = tmpdir('bootstrap-analyzer-old-');
+        await seedIndex(dir, null);
+
+        const wb = new WorkspaceBootstrap(dir, { log: () => { /* */ } });
+        expect((await wb.start()).status).toBe('ready');
+        expect(routes(wb, 'working')).toContain('/hello');
+        expect(routes(wb, 'working')).not.toContain('/stale-route');
+        expect(routes(wb, 'baseline')).not.toContain('/stale-route');
+        expect(wb.getStore().getAnalyzerVersion()).toBe(ANALYZER_VERSION);
+        wb.stop();
+
+        // The stamp reached disk, so the next start reuses the index.
+        const reopened = new SnapshotStore(dir);
+        await reopened.load();
+        expect(reopened.getAnalyzerVersion()).toBe(ANALYZER_VERSION);
+        reopened.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+    }, 60_000);
+
+    it('rebuilds an index stamped with a lower analyzer version', async () => {
+        const dir = tmpdir('bootstrap-analyzer-lower-');
+        await seedIndex(dir, ANALYZER_VERSION - 1);
+
+        const wb = new WorkspaceBootstrap(dir, { log: () => { /* */ } });
+        await wb.start();
+        expect(routes(wb, 'working')).not.toContain('/stale-route');
+        expect(wb.getStore().getAnalyzerVersion()).toBe(ANALYZER_VERSION);
+        wb.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+    }, 60_000);
+
+    it('reuses an index stamped with the current analyzer version (no needless rebuild)', async () => {
+        const dir = tmpdir('bootstrap-analyzer-current-');
+        await seedIndex(dir, ANALYZER_VERSION);
+
+        const wb = new WorkspaceBootstrap(dir, { log: () => { /* */ } });
+        await wb.start();
+        // The tampered route survives: proof the index was loaded, not rebuilt.
+        expect(routes(wb, 'working')).toContain('/stale-route');
+        wb.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+    }, 60_000);
+
+    it('leaves an index from a newer analyzer alone and keeps its stamp', async () => {
+        const dir = tmpdir('bootstrap-analyzer-newer-');
+        await seedIndex(dir, ANALYZER_VERSION + 1);
+
+        const wb = new WorkspaceBootstrap(dir, { log: () => { /* */ } });
+        await wb.start();
+        expect(routes(wb, 'working')).toContain('/stale-route');
+        expect(wb.getStore().getAnalyzerVersion()).toBe(ANALYZER_VERSION + 1);
+        wb.stop();
+        fs.rmSync(dir, { recursive: true, force: true });
+    }, 60_000);
 });
