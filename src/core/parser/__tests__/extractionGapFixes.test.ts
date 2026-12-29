@@ -71,6 +71,24 @@ export default defaultHandler({ POST: Promise.resolve({ default: handler }) });
         expect(methods).toEqual(['GET', 'POST']);
     });
 
+    // F18 (2026-12-29): a defaultHandler file under pages/api/ is served by
+    // Next.js at /api/..., so the route keeps the /api segment, like the other
+    // Pages Router and App Router patterns. A file in a library api/ dir (the
+    // cal.com case above) is not served at its own path, so it keeps the
+    // file-derived route.
+    it('keeps /api for a defaultHandler file under pages/api', () => {
+        const src = `export default defaultHandler({ GET: getHandler, POST: postHandler });`;
+        const routes = (fp: string) => [...new Set(
+            detectFrameworkApis(src, fp, 'typescript')
+                .filter((a) => a.handlerName === 'defaultHandler')
+                .map((a) => a.route),
+        )];
+        expect(routes('pages/api/bookings.ts')).toEqual(['/api/bookings']);
+        expect(routes('src/pages/api/bookings.ts')).toEqual(['/api/bookings']);
+        expect(routes('apps/web/pages/api/bookings/[id].ts')).toEqual(['/api/bookings/[id]']);
+        expect(routes('apps/api/v1/pages/api/index.ts')).toEqual(['/api']);
+    });
+
     it('does NOT match a generic defaultHandler with no HTTP-method keys', () => {
         const src = `export const x = defaultHandler({ onError: cb, retries: 3 });`;
         const apis = detectFrameworkApis(src, 'src/lib/queue.ts', 'typescript');

@@ -15,7 +15,11 @@
  *   1  implicit: unstamped indexes (9.3.0 / mcp 5.3.0 and earlier).
  *   2  routes are the URLs the framework serves (D-8): Express nested mounts,
  *      Fastify `register` prefixes, NestJS `@Controller` prefixes, Next.js
- *      `/api`; Nest class prefixes are no longer endpoints.
+ *      `/api` (route files and `defaultHandler` under pages/api); Nest class
+ *      prefixes are no longer endpoints.
+ *
+ * One bump per release: while the current number is unreleased, add the new
+ * change to its line instead of bumping again.
  */
 export const ANALYZER_VERSION = 2;
 

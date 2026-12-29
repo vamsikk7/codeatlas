@@ -96,8 +96,14 @@ export const metaFrameworksPlugin: FrameworkPlugin = {
                     [...scope.matchAll(/\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b\s*:/g)].map((x) => x[1].toUpperCase())
                 )];
                 if (methods.length === 0) return null;
-                const route = inferRouteFromFilePath(ctx.filePath, ['/api/', 'pages/api/', 'src/pages/api/'])
-                    ?? '/' + (ctx.filePath.split('/').pop()?.replace(/\.[jt]sx?$/, '') ?? 'handler');
+                // F18: under pages/api/ Next.js serves the file at /api/...;
+                // a library api/ dir is not served at its own path, so it keeps
+                // the route after its nearest api/ segment.
+                const pagesRoute = inferRouteFromFilePath(ctx.filePath, ['pages/api/']);
+                const route = pagesRoute !== null
+                    ? underApi(pagesRoute)
+                    : inferRouteFromFilePath(ctx.filePath, ['/api/'])
+                        ?? '/' + (ctx.filePath.split('/').pop()?.replace(/\.[jt]sx?$/, '') ?? 'handler');
                 return { method: methods[0], route, handlerName: 'defaultHandler', extraMethods: methods.slice(1) };
             },
         },
