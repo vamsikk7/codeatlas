@@ -479,6 +479,25 @@ export class SnapshotStore implements IRepoStore {
 
     // ─── persistence ───────────────────────────────────────────────────────
 
+    /**
+     * F31: graph, file and other snapshot-keyed rows reference
+     * `snapshots(kind)`, which save() creates. Paths that write those rows
+     * before the first save (baseline rotation, baseline content) call this
+     * first. On disk the gap went unnoticed because every flush exports the
+     * sql.js DB, which resets PRAGMA foreign_keys to off; in-memory mode never
+     * exports, so the constraint held and the first index threw.
+     */
+    private ensureSnapshotRows(): void {
+        const refId = this.sqlite.currentGitRefId();
+        for (const kind of SNAPSHOT_KINDS) {
+            this.sqlite.run(
+                `INSERT INTO snapshots (kind, git_ref_id, schema_version, updated_at) VALUES (?, ?, ?, ?)
+                 ON CONFLICT(kind) DO NOTHING`,
+                [kind, refId, CURRENT_SCHEMA_VERSION, Date.now()],
+            );
+        }
+    }
+
     private persistSnapshot(kind: SnapshotKind, snap: Snapshot, refId: number): void {
         this.sqlite.run(
             `INSERT INTO snapshots (kind, git_ref_id, schema_version, updated_at) VALUES (?, ?, ?, ?)
@@ -890,6 +909,7 @@ export class SnapshotStore implements IRepoStore {
         // SQLite row too (only meaningful once initialized) so getFileContent('baseline', path)
         // also resolves it directly — and it survives a save()+forgetContentInMemory.
         if (this.initialized) {
+            this.ensureSnapshotRows();
             this.sqlite.run(
                 `INSERT INTO files (snapshot_kind, path, record_json, content)
                  VALUES ('baseline', ?, ?, ?)
@@ -1044,6 +1064,7 @@ export class SnapshotStore implements IRepoStore {
         if (baselineMap) baselineMap.forgetAll();
 
         if (this.initialized && workingMap && baselineMap) {
+            this.ensureSnapshotRows();
             workingMap.flushDirty();
             this.sqlite.transaction(() => {
                 this.sqlite.run(`DELETE FROM graphs WHERE snapshot_kind = 'baseline'`, []);
