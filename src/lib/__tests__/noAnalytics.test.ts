@@ -4,14 +4,18 @@ import * as path from 'path';
 
 // D-15 (2026-12-29): CodeAtlas is open source and has no analytics, not even an
 // opt-in. The owner: "no analytics, this is open source." This guards against
-// usage analytics creeping back. Scope grows as each surface is cleaned: the MCP
-// server first; the extension, the browser view and crash reporting next.
-const ROOTS = ['src/mcp'];
+// usage analytics or crash reporting creeping back, in the extension host, the
+// MCP server, the standalone server and the browser view.
+const ROOTS = ['src', 'webview-ui/src'];
 const FORBIDDEN: Array<{ id: string; re: RegExp }> = [
-    { id: 'Mixpanel', re: /mixpanel/i },
+    // Detecting the Mixpanel SDK in the USER's code (sdkDetector, mobile types) is a
+    // feature; sending to Mixpanel ourselves is not.
+    { id: 'Mixpanel endpoint, token or import', re: /api\.mixpanel\.com|MIXPANEL_TOKEN|from ['"]mixpanel|require\(['"]mixpanel/ },
     { id: 'telemetry opt-in env var', re: /CODEATLAS_TELEMETRY/ },
     { id: 'MCP analytics module', re: /analytics\/mcpAnalytics|McpAnalytics/ },
     { id: 'telemetry opt-out predicate', re: /isTelemetryOff|telemetryOptOut/ },
+    { id: 'Sentry crash reporting', re: /from ['"]@sentry\/|sentryNode|sentryBrowser|initSentry|CODEATLAS_SENTRY_DSN/ },
+    { id: 'analytics module', re: /analytics\/mixpanelService|telemetrySettingOptedIn|telemetry\.enabled|telemetryEnabled/ },
 ];
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
@@ -28,7 +32,7 @@ function sourceFiles(dir: string, out: string[] = []): string[] {
 }
 
 describe('no analytics in shipped source (D-15)', () => {
-    it('no MCP server source sends or mentions usage analytics', () => {
+    it('no shipped source sends or mentions usage analytics or crash reporting', () => {
         const root = path.join(__dirname, '..', '..', '..');
         const hits: string[] = [];
         for (const r of ROOTS) {

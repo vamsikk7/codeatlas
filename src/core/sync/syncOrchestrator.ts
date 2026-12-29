@@ -3450,13 +3450,6 @@ export class SyncOrchestrator {
             }
         } catch (err: any) {
             this.log(`[Rebuild] Failed for ${filePath}: ${err?.message ?? err}`);
-            // Issue #724 — phone home for crash analysis. No-op when
-            // Sentry isn't installed / DSN is missing / user opted out.
-            try {
-                // eslint-disable-next-line @typescript-eslint/no-require-imports
-                const { captureException } = require('../../errors/sentryNode');
-                captureException(err, { filePath, surface: 'rebuildFile' });
-            } catch { /* shim missing — silent */ }
         }
 
         const relativePath = path.relative(this.workspaceRoot, filePath);

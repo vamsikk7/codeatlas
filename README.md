@@ -495,39 +495,13 @@ When both run on the same workspace, MCP wins write ownership. The extension wat
 - **CSP enforced.** Webview uses a nonce-based Content Security Policy.
 - **Atomic writes.** State file is written with a tmp-file-and-rename pattern; a schema-version header lets the extension cleanly rebuild after upgrades.
 
-### Telemetry
+### No analytics
 
-**None in 9.4.0.** The official 9.4.0 / 5.4.0 builds contain no telemetry keys, so
-they send no usage events and no crash reports, whatever the settings (the
-published 9.3.0 is opt-out: see [PRIVACY.md](PRIVACY.md)). The code keeps an
-opt-in, the VS Code setting `codeatlas.telemetry.enabled` or
-`CODEATLAS_TELEMETRY=1` for the MCP server, which only does something in a build
-made with keys.
-
-**What opted-in telemetry would contain, in a build with keys:**
-
-- **Lifecycle events**: install, update (extension version, days since install).
-- **Interaction events**: which features are used (Code Review, Timeline
-  Replay, Git Diff, Initialize, Resync).
-- **Editor context**: editor name (e.g. *Visual Studio Code*, *Cursor*,
-  *VSCodium*), distribution channel (Marketplace or Open VSX), platform,
-  architecture, remote kind (WSL / SSH / dev container).
-- **Anonymous device ID**: a per-device hash from VS Code (`vscode.env.machineId`).
-  There are no accounts, so events never carry a name, email or user id.
-- **Errors**: feature failures, parse errors and warning toasts.
-
-**What it never contains:**
-
-- Your source code or any file content
-- File names or directory structure
-- Git history, commit messages, branch names, or repository URLs
-- Search queries or natural-language prompts (only their length is recorded)
-- LLM responses or Code Review findings text
-- Any value entered into a password field, API key, or secret
-
-`DO_NOT_TRACK=1`, `CODEATLAS_TELEMETRY=0` and VS Code's
-`"telemetry.telemetryLevel": "off"` keep it off even after you opt in. Details:
-[PRIVACY.md](PRIVACY.md).
+CodeAtlas has no usage analytics and no crash reporting, and no setting turns any
+on. It is open source and fully local: nothing about you or your code is sent
+anywhere unless you connect a service yourself (your LLM provider, GitHub for the
+PR watcher, or your own Sentry project for the error overlay). The published 9.3.0
+still sends anonymous usage events unless you opt out; see [PRIVACY.md](PRIVACY.md).
 
 ---
 
@@ -542,7 +516,7 @@ made with keys.
 | **Timeline Replay** | Cinematic commit walkthrough through all layers | Not available |
 | **Health Report** | Dead code, cycles, coupling, god files | Separate linter |
 | **Browser mode** | Full UI at localhost:7742 | Editor only |
-| **Offline** | Fully local: no account, no server; telemetry off unless you opt in | Often cloud-dependent |
+| **Offline** | Fully local: no account, no server, no analytics | Often cloud-dependent |
 | **MCP Server** | AI assistants can query your architecture | Not available |
 
 ---
@@ -602,6 +576,5 @@ Contributions require a [CLA](.github/CLA.md). Please read section 3 before
 signing — it grants relicensing rights, and the reasoning is in
 [COMMERCIAL.md](COMMERCIAL.md).
 
-**No build sends telemetry unless it was built with keys.** The Mixpanel token
-and Sentry DSN are not in this repository, and official 9.4.0 builds are made
-without them. A bundle without keys makes no telemetry request at all. Published builds are minified and reproducible from this source.
+**No analytics in any build.** There is no analytics or crash-reporting code to
+configure. Published builds are minified and reproducible from this source.

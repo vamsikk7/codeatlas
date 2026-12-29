@@ -25,7 +25,6 @@
 
 import * as vscode from 'vscode';
 import { listCommits, listBranches, mergeBase } from '../core/git/gitReader';
-import { analytics } from '../analytics/mixpanelService';
 import type { CommitTimelineReplay } from '../core/replay/commitTimelineReplay';
 import type { ImpactReplayOrchestrator } from '../core/replay/impactReplayOrchestrator';
 import type { WsBridge } from '../server/wsBridge';
@@ -63,15 +62,12 @@ export function registerReplayCommands(deps: ReplayCommandDeps): vscode.Disposab
 
     return [
         vscode.commands.registerCommand('codeatlas.timelineReplay', async () => {
-            analytics.track('timeline_replay_picker_opened');
             // Picker is browser-only UI; require a browser tab before doing
             // expensive git work. If no tab is open, prompt the welcome page
             // and bail; the user reopens browser, runs the command again.
             if (!requireBrowserOrPromptWelcome('Timeline Replay')) return;
             const commits = listCommits(workspaceRoot, 50);
             if (commits.length < 2) {
-                analytics.track('timeline_replay_insufficient_commits', { commit_count: commits.length });
-                analytics.notification('timeline_replay_insufficient_commits', 'warning');
                 vscode.window.showWarningMessage('CodeAtlas: Need at least 2 commits for timeline replay.');
                 notifyBrowser('warning', 'Need at least 2 commits for timeline replay.');
                 return;

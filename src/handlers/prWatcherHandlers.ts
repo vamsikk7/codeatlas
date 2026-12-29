@@ -8,7 +8,6 @@
  * workspaceState so it survives reloads per repo.
  */
 import type { HandlerContext, MessageHandler } from './handlerContext';
-import { analytics } from '../analytics/mixpanelService';
 
 export function registerPrWatcherHandlers(
     register: (messageType: string, handler: MessageHandler, module: string) => void,
@@ -42,7 +41,6 @@ export function registerPrWatcherHandlers(
                     ? 'PR watcher ON — open PRs on this repo will be reviewed and commented automatically.'
                     : 'PR watcher OFF — no more automatic PR reviews.',
             });
-            analytics.track('pr_watcher_toggled', { enabled: desired });
         })().catch((err: any) => {
             ctx.outputChannel?.appendLine(`[pr-watcher] toggle failed: ${err?.message ?? err}`);
         });

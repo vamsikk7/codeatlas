@@ -12,7 +12,6 @@
 
 import type { DiagramGraph, Snapshot } from '../graph/graphTypes';
 import { parseGraphId, isGraphIdOfType } from '../graph/graphIdBuilder';
-import { analytics } from '../../analytics/mixpanelService';
 
 type ViewMode = 'sequence' | 'file' | 'flow' | 'feature' | 'microservice' | 'api-list' | 'health' | 'map' | 'domain' | 'tour';
 
@@ -301,11 +300,6 @@ export class CommitTimelineReplay {
             // would have been completion already; anything earlier is
             // abandonment.
             if (totalSteps > 0 && exitedAtStep < totalSteps - 1) {
-                analytics.track('timeline_replay_abandoned', {
-                    exited_at_step: exitedAtStep,
-                    total_steps: totalSteps,
-                    progress_percent: Math.round((exitedAtStep / totalSteps) * 100),
-                });
             }
             this.callbacks.clearDiffContext();
             this.callbacks.onReplayEnd();
@@ -506,9 +500,6 @@ export class CommitTimelineReplay {
             // ADR-030 / Gap 1: track that replay completed naturally
             // (user watched every step). Distinct from stop() below
             // which fires `replay_abandoned`.
-            analytics.track('timeline_replay_completed', {
-                total_steps: this.allSteps.length,
-            });
             this._isPaused = true;
             this.callbacks.onPaused();
             return;

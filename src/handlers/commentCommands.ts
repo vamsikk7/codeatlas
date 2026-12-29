@@ -13,7 +13,6 @@
  */
 
 import * as vscode from 'vscode';
-import { analytics } from '../analytics/mixpanelService';
 import type { CommentStore } from '../core/storage/commentStore';
 import type { CommentsProvider } from '../views/commentsProvider';
 import type { SnapshotStore } from '../core/storage/snapshotStore';
@@ -37,7 +36,6 @@ export function registerCommentCommands(deps: CommentCommandDeps): vscode.Dispos
         vscode.commands.registerCommand('codeatlas.addComment', async () => {
             const body = await vscode.window.showInputBox({ prompt: 'Enter comment', placeHolder: 'Your comment...' });
             if (body) {
-                analytics.track('comment_added');
                 commentStore.add({
                     layer: 'file',
                     targetType: 'node',
@@ -50,13 +48,11 @@ export function registerCommentCommands(deps: CommentCommandDeps): vscode.Dispos
         }),
 
         vscode.commands.registerCommand('codeatlas.showCommentsForSelection', () => {
-            analytics.track('comments_panel_opened');
             vscode.commands.executeCommand('codeatlas.comments.focus');
         }),
 
         vscode.commands.registerCommand('codeatlas.resolveComment', (comment: any) => {
             if (comment?.id) {
-                analytics.track('comment_resolved');
                 commentStore.resolve(comment.id);
                 persist();
             }

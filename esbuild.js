@@ -5,31 +5,6 @@ const path = require('path');
 const isWatch = process.argv.includes('--watch');
 const isPackage = process.argv.includes('--package');
 
-// Build-time injection of the Mixpanel project token.
-//
-// There is NO fallback token in source. A build with no
-// `CODEATLAS_MIXPANEL_TOKEN` in the environment produces a bundle with an
-// empty token, and the runtime short-circuits before any network call --
-// so a clone, a fork, or a contributor running `npm run package` sends
-// nothing at all. That is a property of this repository, not a setting,
-// and PRIVACY.md states it as such.
-//
-// Official releases inject the token from GitHub Actions secrets. Mixpanel
-// project tokens are write-only and safe to embed in a shipped artifact;
-// the reason to keep this one out of source is that a public token in a
-// public repo lets anyone forge events into the production funnel.
-const mixpanelToken = process.env.CODEATLAS_MIXPANEL_TOKEN || '';
-
-// Build-time injection of the Sentry DSN. Same rule as the Mixpanel token
-// above: no fallback in source. `sentryNode.ts` treats an empty DSN as
-// "no error reporting" and returns before initialising the SDK, so a
-// source build reports nothing.
-//
-// One DSN is shared across extension host, MCP standalone, and the
-// webview-ui bundle (see webview-ui/vite.config.ts); each event is tagged
-// with `context` so the three can be split in the dashboard.
-const sentryDsn = process.env.CODEATLAS_SENTRY_DSN ?? '';
-
 /** @type {import('esbuild').BuildOptions} */
 const extensionConfig = {
     entryPoints: ['./src/extension.ts'],
@@ -48,16 +23,7 @@ const extensionConfig = {
     platform: 'node',
     target: 'node18',
     sourcemap: !isPackage,  // no sourcemaps in package/release builds
-    minify: isPackage,      // minify before obfuscation pass
-    define: {
-        // Replaced at build time. Source code reads `process.env.CODEATLAS_AMPLITUDE_KEY`
-        // through esbuild's define, NOT from Node's process.env at runtime.
-        'process.env.CODEATLAS_MIXPANEL_TOKEN': JSON.stringify(mixpanelToken),
-        // `sentryNode.ts` reads CODEATLAS_SENTRY_DSN as a bare global
-        // identifier (via `declare const`), so the define key is the
-        // identifier itself — NOT `process.env.CODEATLAS_SENTRY_DSN`.
-        'CODEATLAS_SENTRY_DSN': JSON.stringify(sentryDsn),
-    },
+    minify: isPackage,
 };
 
 /**
@@ -79,8 +45,8 @@ const mcpServerConfig = {
     // The MCP npm tarball ships `node_modules/chokidar/` + readdirp.
     external: ['chokidar', 'readdirp'],
     // The standalone MCP binary has no VS Code host to provide the `vscode`
-    // module. SyncOrchestrator (now imported transitively from
-    // workspaceBootstrap) pulls it for telemetry. Use an esbuild plugin to
+    // module. SyncOrchestrator (imported transitively from
+    // workspaceBootstrap) pulls it in. Use an esbuild plugin to
     // redirect every `require('vscode')` to the existing test mock — a tiny
     // shim that satisfies the surface without doing anything.
     plugins: [{
@@ -97,11 +63,8 @@ const mcpServerConfig = {
     minify: isPackage,
     // No banner: mcp-server.ts already begins with `#!/usr/bin/env node`.
     define: {
-        'process.env.CODEATLAS_MIXPANEL_TOKEN': JSON.stringify(mixpanelToken),
-        'CODEATLAS_SENTRY_DSN': JSON.stringify(sentryDsn),
-        // Inject MCP version + build at build time so telemetry can attribute
-        // events to a specific bundle and the webview footer shows which
-        // standalone is serving. The MCP standalone (`@codeatlas/mcp`) now
+        // Inject MCP version + build at build time so the webview footer
+        // shows which standalone is serving. The MCP standalone (`@codeatlas/mcp`) now
         // carries its OWN major version, DECOUPLED from the extension (VSIX):
         // `MCP_SERVER_VERSION` reads `mcp-package/package.json` (e.g. 5.0.0)
         // while the VSIX tracks the root `package.json` (e.g. 9.0.0). The two
@@ -141,8 +104,7 @@ function copyWasm() {
  *
  * Important: workers share `dist/` with the main extension bundle so the
  * sql.js + tree-sitter WASM resolvers (`__dirname` based) line up the same
- * way they do for the host. We DO NOT inject mixpanel here — workers are
- * compute-only, no telemetry surface.
+ * way they do for the host. Workers are compute-only.
  *
  * `vscode` is externalized; the worker should never reach for the host
  * surface. Anything that does is a bug — fail fast at import time.
@@ -200,10 +162,6 @@ const reviewPrCliConfig = {
     target: 'node18',
     sourcemap: !isPackage,
     minify: isPackage,
-    define: {
-        'process.env.CODEATLAS_MIXPANEL_TOKEN': JSON.stringify(mixpanelToken),
-        'CODEATLAS_SENTRY_DSN': JSON.stringify(sentryDsn),
-    },
 };
 
 /**
@@ -230,10 +188,6 @@ const runReviewConfig = {
     target: 'node18',
     sourcemap: !isPackage,
     minify: isPackage,
-    define: {
-        'process.env.CODEATLAS_MIXPANEL_TOKEN': JSON.stringify(mixpanelToken),
-        'CODEATLAS_SENTRY_DSN': JSON.stringify(sentryDsn),
-    },
 };
 
 /**

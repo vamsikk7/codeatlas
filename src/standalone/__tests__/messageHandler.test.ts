@@ -117,17 +117,17 @@ describe('standaloneMessageHandler — ready handshake', () => {
 
         // D-2 (2026-12-28): the webview starts crash reporting only when the host
         // says telemetry is on, and it is opt-in.
-        it('workspaceInfo reports telemetryEnabled=false by default and true with CODEATLAS_TELEMETRY=1', async () => {
+        // D-15 (2026-12-29): there is no analytics or crash reporting, so the
+        // browser view is never told to start any, whatever the environment.
+        it('workspaceInfo carries no telemetry flag, even with CODEATLAS_TELEMETRY=1', async () => {
             const saved = process.env.CODEATLAS_TELEMETRY;
             try {
-                delete process.env.CODEATLAS_TELEMETRY;
-                const d1 = mkDeps();
-                await makeHandler(d1).handle({ type: 'ready' }, 'c1');
-                expect([...d1.broadcasts, ...d1.sent].find(m => m.type === 'workspaceInfo')?.telemetryEnabled).toBe(false);
                 process.env.CODEATLAS_TELEMETRY = '1';
-                const d2 = mkDeps();
-                await makeHandler(d2).handle({ type: 'ready' }, 'c1');
-                expect([...d2.broadcasts, ...d2.sent].find(m => m.type === 'workspaceInfo')?.telemetryEnabled).toBe(true);
+                const d = mkDeps();
+                await makeHandler(d).handle({ type: 'ready' }, 'c1');
+                const info = [...d.broadcasts, ...d.sent].find(m => m.type === 'workspaceInfo');
+                expect(info).toBeDefined();
+                expect(info).not.toHaveProperty('telemetryEnabled');
             } finally {
                 if (saved === undefined) delete process.env.CODEATLAS_TELEMETRY; else process.env.CODEATLAS_TELEMETRY = saved;
             }

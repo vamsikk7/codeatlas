@@ -464,11 +464,6 @@
                     "default": true,
                     "description": "Open the diagrams in your browser automatically the first time CodeAtlas activates. Turn off to open them only when you run 'CodeAtlas: Open in Browser'."
                 },
-                "codeatlas.telemetry.enabled": {
-                    "type": "boolean",
-                    "default": false,
-                    "markdownDescription": "Send anonymous usage events and crash reports to help improve CodeAtlas. **Off by default**: CodeAtlas works fully locally and sends nothing unless you turn this on. VS Code's `telemetry.telemetryLevel: off` and the `DO_NOT_TRACK=1` environment variable always keep it off. No code, file names or paths are ever sent. See PRIVACY.md."
-                },
                 "codeatlas.crossRepoPush": {
                     "type": "boolean",
                     "default": true,
@@ -679,7 +674,6 @@
         "@babel/traverse": "^7.23.0",
         "@babel/types": "^7.23.0",
         "@modelcontextprotocol/sdk": "^1.31.0",
-        "@sentry/node": "^11.1.0",
         "@types/ws": "^8.18.2",
         "chokidar": "^5.0.0",
         "js-yaml": "^4.1.0",

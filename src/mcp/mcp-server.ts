@@ -151,14 +151,6 @@ function parseExportOpts(): { outDir: string; token?: string } | null {
 }
 
 async function runServer() {
-    // Issue #724 — initialise Sentry for the standalone runtime FIRST so
-    // any boot-time crash lands as a report. Same shim as the extension
-    // host; no-op when telemetry is opted out or the SDK isn't installed.
-    try {
-        const { initSentry } = await import('../errors/sentryNode');
-        initSentry('mcp-standalone');
-    } catch { /* shim missing — should not happen */ }
-
     const server = new Server({
         name: 'codeatlas-mcp',
         version: '0.2.0',

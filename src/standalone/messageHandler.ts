@@ -49,7 +49,6 @@ import type { HandlerContext } from '../handlers/handlerContext';
 import { createStandalonePlatform } from './platform';
 import { runAiReview, clearAiReview as clearAiReviewState, createAiReviewState, type AiReviewState } from './aiReview';
 import { replayWorkingChanges, stopReplay as stopReplayFn, applyReplayControl, setReplaySpeed, createReplayState, type ReplayState } from './replay';
-import { isTelemetryOff } from '../lib/telemetryOptOut';
 import { buildApiTestingPayload } from '../core/apiTesting/buildFromApiRecord';
 
 /**
@@ -1434,7 +1433,6 @@ function broadcastWorkspaceInfo(deps: StandaloneHandlerDeps): void {
         flowGraphCount,
         sequenceGraphCount,
         initialized: fileCount > 0,
-        telemetryEnabled: !isTelemetryOff(process.env), // D-2: opt-in via CODEATLAS_TELEMETRY=1
         hasGitRemote: false,
         gitHubConnected: false,
         editorUriScheme: 'vscode',
@@ -2202,7 +2200,6 @@ function handleSetLlmConfig(deps: StandaloneHandlerDeps, msg: any): void {
             flowGraphCount: counts.flowGraphCount,
             sequenceGraphCount: counts.sequenceGraphCount,
             initialized: counts.fileCount > 0,
-            telemetryEnabled: !isTelemetryOff(process.env), // D-2
                 hasGitRemote: false,
             gitHubConnected: false,
             editorUriScheme: 'vscode',

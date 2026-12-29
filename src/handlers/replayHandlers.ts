@@ -15,7 +15,6 @@ import { withErrorHandling } from './handlerContext';
 import { listCommits, listBranches, mergeBase } from '../core/git/gitReader';
 import { workingDiffersFromBaseline, buildWorkingDiffBundle } from './replayWorkingChanges';
 import { replayNoWorkingChangesMessage } from './replayMessages';
-import { analytics } from '../analytics/mixpanelService';
 
 /**
  * Register all replay-related message handlers with the message router.
@@ -81,7 +80,6 @@ export function registerReplayHandlers(
     // ── stopReplay ─────────────────────────────────────────────────────────
     register('stopReplay', () => {
         try {
-            analytics.track('replay_stopped', { kind: 'impact' });
             ctx.replayOrchestrator!.stop();
         } catch (err: any) {
             const msg = err?.message ?? String(err);
@@ -91,7 +89,6 @@ export function registerReplayHandlers(
 
     // ── startTimelineReplay ────────────────────────────────────────────────
     register('startTimelineReplay', (message) => {
-        analytics.track('timeline_replay_started', { commit_count: Array.isArray(message.commits) ? message.commits.length : 0 });
         withErrorHandling(ctx, 'startTimelineReplay', async () => {
             await ctx.commitTimelineReplay!.play(message.commits);
         });
@@ -100,7 +97,6 @@ export function registerReplayHandlers(
     // ── timelineReplayControl ──────────────────────────────────────────────
     register('timelineReplayControl', (message) => {
         try {
-            analytics.track('timeline_replay_control', { action: String(message.action ?? 'unknown') });
             switch (message.action) {
                 case 'pause': ctx.commitTimelineReplay!.pause(); break;
                 case 'resume': ctx.commitTimelineReplay!.resume(); break;
@@ -174,7 +170,6 @@ export function registerReplayHandlers(
     // ── replayWorkingDiff ──────────────────────────────────────────────────
     register('replayWorkingDiff', (message) => {
         try {
-            analytics.track('replay_working_changes_requested');
             // UX-63a (2026-06-09) — per-repo replay. When `repoId` is set
             // and the workspace is multi-repo, source the baseline / working
             // pair from the per-repo store so the diff is bounded by THAT
@@ -289,16 +284,11 @@ export function registerReplayHandlers(
                     codaFrames,
                 });
                 if (!ctx.commitTimelineReplay!.isPlaying) {
-                    analytics.track('replay_working_changes_no_layers');
                     vscode.window.showInformationMessage('CodeAtlas: No changed layers to replay.');
                     ctx.notifyBrowser('info', 'No changed layers to replay.');
                 } else {
-                    analytics.track('replay_working_changes_started', {
-                        diffed_graphs_count: Object.keys(workingDiffed).length,
-                    });
                 }
             } else {
-                analytics.track('replay_working_changes_no_changes');
                 // BUG-POLAR-28: on a bare multi-repo replay the workspace store is
                 // empty by design — tell the user to pick a repo, not "edit files".
                 const isMultiRepo = !!(ctx.aggregatorStore && ctx.repoStoreRegistry);
@@ -317,7 +307,6 @@ export function registerReplayHandlers(
     register('replayCurrentDiff', (message) => {
         try {
             const gitDiffState = ctx.getGitDiffState!((message as any)?.repoId);
-            analytics.track('replay_current_diff_requested', { has_diff: !!gitDiffState });
             if (gitDiffState) {
                 ctx.commitTimelineReplay!.playFromDiffResult({
                     diffedGraphs: gitDiffState.diffedGraphs,
@@ -341,7 +330,6 @@ export function registerReplayHandlers(
 
     // ── requestPrDiffReplay ────────────────────────────────────────────────
     register('requestPrDiffReplay', (message, sourcePanelId) => {
-        analytics.track('replay_pr_diff_requested');
         withErrorHandling(ctx, 'requestPrDiffReplay', async () => {
             ctx.setReplayAfterDiff!(true);
             // UX-63d — forward optional repoId for per-repo PR replay.
@@ -351,7 +339,6 @@ export function registerReplayHandlers(
 
     // ── requestBranchDiffReplay ────────────────────────────────────────────
     register('requestBranchDiffReplay', (message, sourcePanelId) => {
-        analytics.track('replay_branch_diff_requested');
         withErrorHandling(ctx, 'requestBranchDiffReplay', async () => {
             ctx.setReplayAfterDiff!(true);
             // UX-63e — forward optional repoId for per-repo Branch replay.
@@ -362,7 +349,6 @@ export function registerReplayHandlers(
     // ── replayFromFile ─────────────────────────────────────────────────────
     register('replayFromFile', (message) => {
         try {
-            analytics.track('replay_from_file_requested', { file_path: String(message.filePath ?? '').slice(0, 200) });
             const gitDiffState = ctx.getGitDiffState!(message?.repoId);
             if (gitDiffState && message.filePath) {
                 ctx.commitTimelineReplay!.playFocused(message.filePath, {

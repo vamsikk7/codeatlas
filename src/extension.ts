@@ -72,7 +72,6 @@ import { diffGraphs } from './core/diff/graphDiff';
 import { getGithubRemote, fetchGitHubPr, ensureCommitAvailable, listGitHubPrs } from './core/git/githubReader';
 import { PrWatcher, createFileLedger, listOpenPrsGithub } from './core/review/prWatcher';
 import { reviewPrInClone } from './core/review/prCloneRunner';
-import { analytics, telemetrySettingOptedIn } from './analytics/mixpanelService';
 import { FeatureFlagClient } from './core/config/featureFlags';
 import { WsBridge } from './server/wsBridge';
 import type { HandlerContext } from './handlers/handlerContext';
@@ -97,7 +96,6 @@ import { registerExplorerSearchCommands } from './handlers/explorerSearchCommand
 import { registerExportFileCommands } from './handlers/exportFileCommands';
 import { registerGitDiffCommands } from './handlers/gitDiffCommands';
 import { parseGraphId } from './core/graph/graphIdBuilder';
-import { isTelemetryOff } from './lib/telemetryOptOut';
 import { shouldAutoOpenBrowser } from './lib/autoOpenBrowser';
 
 // Feature-flag JSON endpoint. ADR-023 / Issue 370 — fail-open: when this URL
@@ -352,7 +350,6 @@ let broadcastWorkspaceInfo: () => void = () => { /* no-op until activate() */ };
 async function performGitHubConnect(source: string, originClientId?: string): Promise<void> {
     if (gitHubConnectInFlight) return;
     gitHubConnectInFlight = true;
-    analytics.track('github_connect_started', { source, has_origin: !!originClientId });
 
     /**
      * Send a message to the SAME browser tab that started the flow when
@@ -404,25 +401,21 @@ async function performGitHubConnect(source: string, originClientId?: string): Pr
             gitHubUser = user;
             if (user) {
                 outputChannel.appendLine(`[GitHub] Authenticated as @${user.login}`);
-                analytics.track('github_connected', { has_profile: true, source });
                 tellUser('info', `GitHub connected as @${user.login}`);
             } else {
                 outputChannel.appendLine('[GitHub] Connected, profile fetch failed');
-                analytics.track('github_connected', { has_profile: false, source });
                 tellUser('info', 'GitHub connected. (Profile details unavailable.)');
             }
             broadcastWorkspaceInfo();
             finish('success', { user });
         } else {
             outputChannel.appendLine('[GitHub] Auth completed with no session');
-            analytics.track('github_connect_no_session', { source });
             tellUser('warning', 'GitHub connection did not complete — no session was returned.');
             finish('failure', { error: 'no_session' });
         }
     } catch (err: any) {
         const errMsg = String(err?.message ?? err);
         outputChannel.appendLine(`[GitHub] Auth cancelled or failed: ${errMsg}`);
-        analytics.track('github_connect_failed', { error: errMsg.slice(0, 200), source });
         tellUser('warning', 'GitHub connection cancelled or failed. Try again from your browser.');
         finish('failure', { error: errMsg.slice(0, 200) });
     } finally {
@@ -439,18 +432,6 @@ function notifyBrowser(level: 'info' | 'warning' | 'error', message: string): vo
 }
 
 export async function activate(context: vscode.ExtensionContext) {
-    // Issue #724 — initialise Sentry FIRST so any crash during activation
-    // itself lands as a report. D-2 (2026-12-28): crash reporting is OPT-IN,
-    // like usage analytics: it starts only when the user turned on
-    // `codeatlas.telemetry.enabled` AND VS Code telemetry is on, and never with
-    // DO_NOT_TRACK=1 or without a provisioned DSN. Anonymous device hash only.
-    try {
-        const { initSentry } = await import('./errors/sentryNode');
-        const optedIn = vscode.workspace.getConfiguration('codeatlas').get<boolean>('telemetry.enabled') === true
-            && vscode.env.isTelemetryEnabled !== false;
-        initSentry('extension', { optedIn });
-    } catch { /* shim missing — should not happen */ }
-
     // Module-level context handle so routeDiagramToWelcome can find the
     // welcome webview without threading context through every helper.
     extensionContext = context;
@@ -462,7 +443,6 @@ export async function activate(context: vscode.ExtensionContext) {
     // windows (e.g. `code .` with no folder) are still attributed. Also
     // runs before sign-in, so it's keyed off device_id (vscode.env.machineId)
     // and joined to the user later when signed_in fires.
-    analytics.initLifecycle(context);
 
     // INVARIANT (ADR-023): feature-flag client is fail-open. Endpoint may
     // not be provisioned yet — every flag returns `true` until the JSON
@@ -472,7 +452,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
     const workspaceFolders = vscode.workspace.workspaceFolders;
     if (!workspaceFolders || workspaceFolders.length === 0) {
-        analytics.track('activate_no_workspace');
         vscode.window.showWarningMessage('CodeAtlas: No workspace folder open.');
         return;
     }
@@ -876,10 +855,6 @@ export async function activate(context: vscode.ExtensionContext) {
                 enabled: () => vscode.workspace.getConfiguration('codeatlas').get<boolean>('crossRepoPush', true),
                 log: (msg: string) => outputChannel.appendLine(msg),
                 onPush: (payload: any) => {
-                    analytics.track('cross_repo_push', {
-                        edges: payload.edges.length,
-                        consumers: new Set(payload.edges.map((e: any) => e.consumerRepoId)).size,
-                    });
                 },
             });
             context.subscriptions.push({ dispose: () => crossRepoPush.dispose() });
@@ -1210,17 +1185,13 @@ export async function activate(context: vscode.ExtensionContext) {
         const llmConsentKey = 'codeatlas.llmConsentShown';
         const consentShown = context.workspaceState.get<boolean>(llmConsentKey, false);
         if (!consentShown) {
-            analytics.notification('llm_consent_prompt', 'warning');
             vscode.window.showWarningMessage(
                 'CodeAtlas LLM Naming is enabled. Code snippets (max 200 chars per file, up to 8 files per cluster) will be sent to OpenRouter API for semantic naming.',
                 'OK, Continue', 'Disable'
             ).then((choice) => {
-                analytics.notificationActionClicked('llm_consent_prompt', choice ?? 'dismissed');
                 if (choice === 'Disable') {
-                    analytics.track('llm_consent_denied');
                     vscode.workspace.getConfiguration('codeatlas').update('llmNaming', false, vscode.ConfigurationTarget.Workspace);
                 } else {
-                    analytics.track('llm_consent_granted');
                     context.workspaceState.update(llmConsentKey, true);
                 }
             });
@@ -1986,7 +1957,6 @@ export async function activate(context: vscode.ExtensionContext) {
             sequenceGraphCount,
             initialized,
             // D-2: opt-in. Tells the webview whether it may start crash reporting.
-            telemetryEnabled: vscode.env.isTelemetryEnabled !== false && !isTelemetryOff(process.env, telemetrySettingOptedIn()),
             hasGitRemote: !!gitRemoteInfo,
             gitHubConnected: !!gitHubToken,
             gitHubUser: gitHubUser ?? undefined,
@@ -2043,7 +2013,6 @@ export async function activate(context: vscode.ExtensionContext) {
             // On 'ready' or explicit request, send workspace info + explorer data + theme
             if ((msg.type === 'ready' || msg.type === 'requestExplorerData') && wsBridge) {
                 if (msg.type === 'ready') {
-                    analytics.track('browser_client_ready', { has_active_diff: !!gitDiffState });
                     // A browser tab is actively viewing — clear the unread ●
                     // marker on the status bar (Issue 363 — `state.json` written non-atomically, trigger #7).
                     clearStatusBarBadge();
@@ -2158,8 +2127,6 @@ export async function activate(context: vscode.ExtensionContext) {
         }
     }).catch((err: any) => {
         outputChannel.appendLine(`[WsBridge] Failed to start: ${err?.message ?? err}`);
-        analytics.track('ws_bridge_start_failed', { error: String(err?.message ?? err).slice(0, 200) });
-        analytics.notification('ws_bridge_start_failed', 'warning');
         vscode.window.showWarningMessage(
             `CodeAtlas: Browser server failed to start — ${err?.message ?? 'unknown error'}. The "Open in Browser" feature is unavailable.`
         );
@@ -2802,7 +2769,6 @@ export async function activate(context: vscode.ExtensionContext) {
                 // stale annotations for a moment) — but the failure itself is
                 // a real signal we want to see.
                 outputChannel.appendLine(`[requestRoute] cascade failed: ${err?.message ?? err}`);
-                analytics.track('cascade_error', { source: 'requestRoute', error: String(err?.message ?? err).slice(0, 200) });
             }
         }
         const working = snapshotStore.getWorking();
@@ -4196,20 +4162,16 @@ export async function activate(context: vscode.ExtensionContext) {
                     await wsBridgeReady;
                 }
                 const url = `http://localhost:${wsBridge.getPort()}`;
-                analytics.track('browser_opened', { port: wsBridge.getPort() });
                 vscode.env.openExternal(vscode.Uri.parse(url));
                 clearStatusBarBadge(); // Issue 363 — user is viewing; clear unread marker
                 outputChannel.appendLine(`[WsBridge] Opening browser at ${url}`);
             } else {
-                analytics.track('browser_open_failed', { reason: 'bridge_not_started' });
-                analytics.notification('browser_not_started', 'warning');
                 vscode.window.showWarningMessage('CodeAtlas: Browser server not started.');
             }
         }),
 
         vscode.commands.registerCommand('codeatlas.initializeWorkspaceVisuals', async () => {
             // No auth gate — initialization runs freely. Auth only required for viewing diagrams.
-            analytics.track('workspace_initialized');
             vscode.window.withProgress(
                 { location: vscode.ProgressLocation.Notification, title: 'CodeAtlas: Initializing...', cancellable: false },
                 async () => {
@@ -4311,26 +4273,10 @@ export async function activate(context: vscode.ExtensionContext) {
                         statusBarItem.text = `$(symbol-structure) CodeAtlas: ${result.fileCount} files`;
                         outputChannel.appendLine(`[Initialize] Complete: ${result.fileCount} files, ${result.apiCount} APIs, ${result.graphCount} diagrams`);
                         vscode.commands.executeCommand('setContext', 'codeatlas:initialized', true);
-                        analytics.track('initialize_completed', {
-                            file_count: result.fileCount,
-                            api_count: result.apiCount,
-                            graph_count: result.graphCount,
-                            truncated: result.truncated,
-                            // INVARIANT (ADR-030): every long-running operation
-                            // emits per-phase timing. Lets us validate that perf
-                            // work (AST cache, cascade locality, etc.) actually
-                            // moves the needle.
-                            total_ms: result.durations.total_ms,
-                            scan_ms: result.durations.scan_ms,
-                            parse_ms: result.durations.parse_ms,
-                            build_ms: result.durations.build_ms,
-                        });
-                        analytics.notification('initialize_complete', 'info', { file_count: result.fileCount });
                         vscode.window.showInformationMessage(
                             `CodeAtlas: Initialized ${result.fileCount} files, ${result.apiCount} APIs, ${result.graphCount} diagrams.`,
                             'Open in Browser', 'Open System Design'
                         ).then((choice) => {
-                            analytics.notificationActionClicked('initialize_complete', choice ?? 'dismissed');
                             if (choice === 'Open System Design') {
                                 vscode.commands.executeCommand('codeatlas.openMicroserviceDiagram');
                             } else if (choice === 'Open in Browser') {
@@ -4354,8 +4300,6 @@ export async function activate(context: vscode.ExtensionContext) {
                         if (result.parseFailures) {
                             for (const [ext, count] of Object.entries(result.parseFailures as Record<string, number>)) {
                                 if (count > 3) {
-                                    analytics.track('parse_failures_warned', { extension: ext, count });
-                                    analytics.notification('parse_failures', 'warning', { extension: ext, count });
                                     vscode.window.showWarningMessage(
                                         `CodeAtlas: ${count} .${ext} files failed to parse. Some diagrams may be incomplete.`
                                     );
@@ -4368,8 +4312,6 @@ export async function activate(context: vscode.ExtensionContext) {
                         statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
                         const msg = err?.message ?? String(err);
                         outputChannel.appendLine(`[Initialize] Fatal error: ${msg}`);
-                        analytics.track('initialize_failed', { error: msg.slice(0, 200) });
-                        analytics.notification('initialize_failed', 'error');
                         vscode.window.showErrorMessage(`CodeAtlas: Initialization failed — ${msg}. See Output > CodeAtlas for details.`);
                         // Clear progress overlay with error state
                         if (wsBridge?.hasClients()) {
@@ -4382,7 +4324,6 @@ export async function activate(context: vscode.ExtensionContext) {
         }),
 
         vscode.commands.registerCommand('codeatlas.resyncEverything', () => {
-            analytics.track('workspace_resynced');
             vscode.window.withProgress(
                 { location: vscode.ProgressLocation.Notification, title: 'CodeAtlas: Re-syncing...', cancellable: false },
                 async () => {
@@ -4441,8 +4382,6 @@ export async function activate(context: vscode.ExtensionContext) {
                         const fileCount = Object.keys(snapshotStore.getWorking().files).length;
                         statusBarItem.text = `$(symbol-structure) CodeAtlas: ${fileCount} files`;
                         outputChannel.appendLine('[Resync] Complete. Baseline updated.');
-                        analytics.track('resync_completed', { file_count: fileCount });
-                        analytics.notification('resync_complete', 'info');
                         vscode.window.showInformationMessage('CodeAtlas: Re-sync complete. Baseline updated.');
                         if (wsBridge?.hasClients()) {
                             // Clear progress overlay — signal resync is done
@@ -4456,8 +4395,6 @@ export async function activate(context: vscode.ExtensionContext) {
                         statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
                         const msg = err?.message ?? String(err);
                         outputChannel.appendLine(`[Resync] Fatal error: ${msg}`);
-                        analytics.track('resync_failed', { error: msg.slice(0, 200) });
-                        analytics.notification('resync_failed', 'error');
                         vscode.window.showErrorMessage(`CodeAtlas: Re-sync failed — ${msg}. See Output > CodeAtlas for details.`);
                         if (wsBridge?.hasClients()) {
                             wsBridge.broadcast({ type: 'initProgress', phase: 'error', progress: 0, message: `Failed: ${msg.slice(0, 100)}` });
@@ -4498,7 +4435,6 @@ export async function activate(context: vscode.ExtensionContext) {
             const activeEditor = vscode.window.activeTextEditor;
             if (activeEditor) {
                 const filePath = activeEditor.document.uri.fsPath.replace(workspaceRoot + '/', '');
-                analytics.track('file_rebuilt', { file_path: filePath });
                 syncOrchestrator.rebuildFile(activeEditor.document.uri.fsPath).then((result) => {
                     const ids = result.graphIds;
                     if (ids.length > 0) {
@@ -4520,7 +4456,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
         vscode.commands.registerCommand('codeatlas.toggleAutoUpdate', () => {
             const current = syncOrchestrator.isAutoUpdateEnabled();
-            analytics.track('auto_update_toggled', { enabled: !current });
             syncOrchestrator.setAutoUpdate(!current);
             const newState = !current ? 'enabled' : 'disabled';
             vscode.window.showInformationMessage(`CodeAtlas: Auto-update ${newState}.`);
@@ -4584,14 +4519,12 @@ export async function activate(context: vscode.ExtensionContext) {
 
         vscode.commands.registerCommand('codeatlas.setOpenRouterApiKey', async () => {
             const provider = config.get<string>('llmProvider', 'openrouter');
-            analytics.track('llm_api_key_setup_started', { provider });
 
             // Ollama: no key needed, just confirm configuration
             if (provider === 'ollama') {
                 const endpoint = config.get<string>('llmEndpoint', '') || 'http://127.0.0.1:11434/v1/chat/completions'; // F33
                 const model = config.get<string>('llmModel', 'llama3');
                 llmNamingService.configure('', model, provider);
-                analytics.track('llm_api_key_set', { provider, model });
                 vscode.window.showInformationMessage(`CodeAtlas: Ollama configured (${endpoint}, model: ${model}).`);
                 return;
             }
@@ -4641,7 +4574,6 @@ export async function activate(context: vscode.ExtensionContext) {
             const working = snapshotStore.getWorking();
             const health = working.health;
             if (!health) {
-                analytics.track('health_report_unavailable');
                 vscode.window.showInformationMessage('CodeAtlas: No health data available. Run Initialize Visuals first.');
                 notifyBrowser('warning', 'No health data available. Run Initialize Visuals first.');
                 return;
@@ -4650,13 +4582,6 @@ export async function activate(context: vscode.ExtensionContext) {
             // so we can tell if the feature is used + which categories
             // surface most often.
             const h: any = health;
-            analytics.track('health_report_opened', {
-                dead_fns: h?.deadFunctions?.length ?? 0,
-                god_files: h?.godFiles?.length ?? 0,
-                cycles: h?.cycles?.length ?? 0,
-                high_coupling: h?.highCoupling?.length ?? 0,
-                orphan_clusters: h?.orphanClusters?.length ?? 0,
-            });
             const graphId = 'health:report';
             const healthGraph: DiagramGraph = {
                 graphId,
@@ -4834,7 +4759,6 @@ async function loadStateAfterAuth(): Promise<void> {
             }
         } catch (err: any) {
             outputChannel.appendLine(`[loadStateAfterAuth] live cascade failed: ${err?.message ?? err}`);
-            analytics.track('cascade_error', { source: 'loadStateAfterAuth', error: String(err?.message ?? err).slice(0, 200) });
         }
     }).catch((err: any) => {
         outputChannel.appendLine(`[loadStateAfterAuth] drift sync failed: ${err?.message ?? err}`);
@@ -4914,12 +4838,10 @@ function maybeNudgeOpenInBrowser(graphCount: number, source: string): void {
     const oneDayMs = 24 * 60 * 60 * 1000;
     if (Date.now() - lastNudge < oneDayMs) return;
     void extensionContext.globalState.update(KEY, Date.now());
-    analytics.notification('open_in_browser_nudge', 'info', { source, graph_count: graphCount });
     vscode.window.showInformationMessage(
         `CodeAtlas: ${graphCount.toLocaleString()} diagrams ready. Open the system map in your browser at localhost:7742.`,
         'Open in Browser', 'Later'
     ).then((choice) => {
-        analytics.notificationActionClicked('open_in_browser_nudge', choice ?? 'dismissed');
         if (choice === 'Open in Browser') {
             vscode.commands.executeCommand('codeatlas.openInBrowser');
         }

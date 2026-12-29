@@ -20,7 +20,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
-import { analytics } from '../analytics/mixpanelService';
 import { exportArchitectureDocs } from '../core/export/markdownExporter';
 import type { SnapshotStore } from '../core/storage/snapshotStore';
 
@@ -35,7 +34,6 @@ export function registerExportFileCommands(deps: ExportFileCommandDeps): vscode.
 
     return [
         vscode.commands.registerCommand('codeatlas.exportDiagramsJson', async () => {
-            analytics.track('diagrams_exported');
             const working = snapshotStore.getWorking();
             const content = JSON.stringify(working.graphs, null, 2);
             const doc = await vscode.workspace.openTextDocument({ content, language: 'json' });
@@ -43,7 +41,6 @@ export function registerExportFileCommands(deps: ExportFileCommandDeps): vscode.
         }),
 
         vscode.commands.registerCommand('codeatlas.exportArchitectureDocs', async () => {
-            analytics.track('architecture_docs_exported');
             const working = snapshotStore.getWorking();
             const baseline = snapshotStore.getBaseline();
             const repoName = path.basename(workspaceRoot);

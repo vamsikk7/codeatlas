@@ -19,7 +19,6 @@ import { analyzeImpact } from '../core/analysis/impactAnalyzer';
 import { exportArchitectureDocs } from '../core/export/markdownExporter';
 import { buildWorkspaceApiListGraph } from '../core/graph/workspaceApiListBuilder';
 import { openFunctionFlowInPanel } from './navigationHandlers';
-import { analytics } from '../analytics/mixpanelService';
 import { probeLlmConnection } from './llmConnectionProbe';
 import { listCommits, listBranches, mergeBase } from '../core/git/gitReader';
 
@@ -77,11 +76,6 @@ export function registerToolHandlers(
             // #912 — scope to the picked sub-repo's store when `repoId` is set.
             const working = resolveRepoStore((message as any).repoId).store.getWorking();
             const impact = analyzeImpact([message.filePath], working);
-            analytics.track('impact_analysis_requested', {
-                source: 'context_menu',
-                file_path: String(message.filePath ?? '').slice(0, 200),
-                impacted_count: impact.impactedFunctions?.length ?? 0,
-            });
             // Clear previous highlights across all panels before sending new ones
             broadcast({ type: 'clearHighlights' });
             // Send full result to the panel containing the right-clicked node
@@ -108,11 +102,6 @@ export function registerToolHandlers(
             // #912 — per-repo scope when `repoId` present (multi-repo).
             const working = resolveRepoStore((message as any).repoId).store.getWorking();
             const impact = analyzeImpact([message.filePath], working);
-            analytics.track('impact_analysis_requested', {
-                source: 'file_picker',
-                file_path: String(message.filePath ?? '').slice(0, 200),
-                impacted_count: impact.impactedFunctions?.length ?? 0,
-            });
             broadcast({ type: 'clearHighlights' });
             ctx.panelManager!.sendToPanel(sourcePanelId, { type: 'showImpact', impact });
             const highlights = impact.impactedFunctions.map((f: any) => ({
@@ -144,7 +133,6 @@ export function registerToolHandlers(
                 content: md,
                 mimeType: 'text/markdown',
             });
-            analytics.track('architecture_docs_exported', { scope: (message as any).repoId ? 'per_repo' : 'workspace' });
         });
     }, MODULE);
 
@@ -247,11 +235,6 @@ export function registerToolHandlers(
                 baseline: store.getBaseline(),
                 coverage, crossRepoEdges, repoName,
             });
-            analytics.track('regression_scope_requested', {
-                changed_count: scope.changedEntities.length,
-                tests_count: scope.testsToRun.length,
-                coverage_available: scope.coverageAvailable,
-            });
             const reply = { type: 'regressionScopeData', scope, repo: repo ?? null };
             ctx.panelManager!.sendToPanel(sourcePanelId, reply);
             if (sourcePanelId.startsWith('ws:') && ctx.wsBridge) {
@@ -273,14 +256,6 @@ export function registerToolHandlers(
             if (!fromFile || !fromFn || !toFile || !toFn) return;
             const working = ctx.snapshotStore.getWorking();
             const result = traceCallPath(working, fromFile, fromFn, toFile, toFn, maxDepth);
-            analytics.track('path_finder_query', {
-                from_file: fromFile.slice(0, 200),
-                to_file: toFile.slice(0, 200),
-                max_depth: maxDepth,
-                path_length: result.path.length,
-                visited: result.visited,
-                truncated: result.truncated,
-            });
             const reply = { type: 'callPathResult' as const, result };
             // Target the originating client when it's a browser WS so we
             // don't broadcast paths to every open tab. Fall back to panel
@@ -346,7 +321,6 @@ export function registerToolHandlers(
                 else if (typeof v === 'number' || typeof v === 'boolean') safeProps[k] = v;
                 // skip nested objects / arrays — keep payload flat.
             }
-            analytics.track(eventName, safeProps);
         } catch (err: any) {
             ctx.log(`[${MODULE}] webviewAnalytics error: ${err?.message ?? err}`);
         }
@@ -374,12 +348,6 @@ export function registerToolHandlers(
         (async () => {
             try {
                 const wsConfig = vscode.workspace.getConfiguration('codeatlas');
-                analytics.track('llm_config_set', {
-                    has_api_key: !!message.apiKey,
-                    provider: message.provider ?? null,
-                    model: message.model ?? null,
-                    has_endpoint: message.endpoint !== undefined,
-                });
                 if (message.apiKey) {
                     await ctx.context!.secrets.store('codeatlas.openRouterApiKey', message.apiKey);
                 }
@@ -428,11 +396,6 @@ export function registerToolHandlers(
                 const apiKey = (await ctx.context!.secrets.get('codeatlas.openRouterApiKey')) ?? '';
                 const result = await probeLlmConnection({ provider, endpoint, apiKey });
                 broadcast({ type: 'llmConnectionTestResult', ...result });
-                analytics.track('llm_connection_test', {
-                    provider,
-                    ok: result.ok,
-                    latency_ms: result.latencyMs ?? null,
-                });
             } catch (err: any) {
                 const errMsg = err?.message ?? String(err);
                 ctx.log(`[${MODULE}] testLlmConnection error: ${errMsg}`);

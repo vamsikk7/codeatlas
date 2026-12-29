@@ -29,7 +29,6 @@
  */
 
 import * as vscode from 'vscode';
-import { analytics } from '../analytics/mixpanelService';
 import { parseGraphId } from '../core/graph/graphIdBuilder';
 import type { ApiRecord, FeatureCluster } from '../core/graph/graphTypes';
 import type { SnapshotStore } from '../core/storage/snapshotStore';
@@ -67,7 +66,6 @@ export function registerOpenDiagramCommands(deps: OpenDiagramCommandDeps): vscod
 
     return [
         vscode.commands.registerCommand('codeatlas.openApiExplorer', () => {
-            analytics.track('api_explorer_opened');
             vscode.commands.executeCommand('codeatlas.apiExplorer.focus');
         }),
 
@@ -76,7 +74,6 @@ export function registerOpenDiagramCommands(deps: OpenDiagramCommandDeps): vscod
                 vscode.window.showWarningMessage('CodeAtlas: No API selected.');
                 return;
             }
-            analytics.track('sequence_diagram_opened', { api_method: api.method, api_route: api.route, file_path: api.filePath });
             const graphId = `sequence:${api.filePath}:${api.handlerName}`;
             const graph = snapshotStore.getWorking().graphs[graphId];
             const label = `${api.method} ${api.route}`;
@@ -88,19 +85,16 @@ export function registerOpenDiagramCommands(deps: OpenDiagramCommandDeps): vscod
             const activeEditor = vscode.window.activeTextEditor;
             if (activeEditor) {
                 const filePath = activeEditor.document.uri.fsPath.replace(workspaceRoot + '/', '');
-                analytics.track('file_diagram_opened', { file_path: filePath, source: 'active_editor' });
                 openFileDiagramForPath(filePath);
             }
         }),
 
         // Commands for tree item clicks from File Explorer and Function Explorer.
         vscode.commands.registerCommand('codeatlas.openFileDiagramForPath', (filePath: string) => {
-            analytics.track('file_diagram_opened', { file_path: filePath, source: 'tree_click' });
             openFileDiagramForPath(filePath);
         }),
 
         vscode.commands.registerCommand('codeatlas.openFunctionFlowForPath', (filePath: string, functionName: string) => {
-            analytics.track('function_flow_opened', { file_path: filePath, function_name: functionName, source: 'tree_click' });
             openFunctionFlowForPath(filePath, functionName);
         }),
 
@@ -127,14 +121,12 @@ export function registerOpenDiagramCommands(deps: OpenDiagramCommandDeps): vscod
 
             const selected = await vscode.window.showQuickPick(fnNames, { placeHolder: 'Select a function' });
             if (selected) {
-                analytics.track('function_flow_opened', { file_path: filePath, function_name: selected, source: 'quick_pick' });
                 openFunctionFlowForPath(filePath, selected);
             }
         }),
 
         vscode.commands.registerCommand('codeatlas.openFeatureDiagram', (arg?: FeatureCluster | { serviceId: string }) => {
             const serviceId = arg && 'serviceId' in arg ? arg.serviceId : undefined;
-            analytics.track('feature_diagram_opened', { service_id: serviceId });
             openFeatureDiagram(serviceId);
             revealServiceInSidebar(serviceId);
         }),
@@ -143,20 +135,17 @@ export function registerOpenDiagramCommands(deps: OpenDiagramCommandDeps): vscod
             // arg may be a FeatureCluster object (from sidebar item) or a string clusterId (from message).
             const clusterId = typeof arg === 'string' ? arg : arg.id;
             const svcId = typeof arg === 'string' ? (serviceId ?? '') : (arg.serviceId ?? '');
-            analytics.track('api_list_opened', { cluster_id: clusterId, service_id: svcId });
             openApiListPanel(clusterId, svcId);
             revealClusterInSidebar(clusterId);
         }),
 
         vscode.commands.registerCommand('codeatlas.openMicroserviceDiagram', () => {
-            analytics.track('system_design_opened');
             openMicroserviceDiagram();
             vscode.commands.executeCommand('codeatlas.microserviceExplorer.focus');
         }),
 
         // Issue #700 / #731 — Knowledge Map: single-canvas unified view.
         vscode.commands.registerCommand('codeatlas.openMapDiagram', () => {
-            analytics.track('map_diagram_opened');
             openMapDiagram();
         }),
     ];

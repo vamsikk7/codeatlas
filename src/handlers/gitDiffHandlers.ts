@@ -13,7 +13,6 @@
 import * as vscode from 'vscode';
 import type { HandlerContext, MessageHandler } from './handlerContext';
 import { withErrorHandling } from './handlerContext';
-import { analytics } from '../analytics/mixpanelService';
 
 /**
  * Register all git-diff-related message handlers with the message router.
@@ -36,7 +35,6 @@ export function registerGitDiffHandlers(
 
     // ── requestGitDiff ─────────────────────────────────────────────────────
     register('requestGitDiff', (message, sourcePanelId) => {
-        analytics.track('git_diff_picker_opened', { source: 'commit' });
         withErrorHandling(ctx, 'requestGitDiff', async () => {
             // UX-63b — forward optional `repoId` to per-repo branch.
             await ctx.handleRequestGitDiff!(sourcePanelId, (message as any).repoId);
@@ -45,11 +43,6 @@ export function registerGitDiffHandlers(
 
     // ── commitSelected ─────────────────────────────────────────────────────
     register('commitSelected', (message, sourcePanelId) => {
-        analytics.track('git_diff_started', {
-            mode: 'commit',
-            base_hash: String(message.baseHash ?? '').slice(0, 7),
-            head_hash: String(message.headHash ?? '').slice(0, 7),
-        });
         withErrorHandling(ctx, 'commitSelected', async () => {
             await ctx.handleCommitSelected!(sourcePanelId, message.baseHash, message.headHash, (message as any).repoId);
         });
@@ -57,7 +50,6 @@ export function registerGitDiffHandlers(
 
     // ── prSelected ─────────────────────────────────────────────────────────
     register('prSelected', (message, sourcePanelId) => {
-        analytics.track('git_diff_started', { mode: 'pr', pr_number: message.prNumber });
         withErrorHandling(ctx, 'prSelected', async () => {
             // UX-63d — forward optional `repoId` to per-repo branch.
             await ctx.handlePrSelected!(sourcePanelId, message.prNumber, (message as any).repoId);
@@ -66,7 +58,6 @@ export function registerGitDiffHandlers(
 
     // ── requestBranchDiff ──────────────────────────────────────────────────
     register('requestBranchDiff', (message, sourcePanelId) => {
-        analytics.track('git_diff_picker_opened', { source: 'branch' });
         withErrorHandling(ctx, 'requestBranchDiff', async () => {
             // UX-63c — forward optional `repoId` to per-repo branch.
             await ctx.handleRequestBranchDiff!(sourcePanelId, (message as any).repoId);
@@ -75,7 +66,6 @@ export function registerGitDiffHandlers(
 
     // ── branchSelected ─────────────────────────────────────────────────────
     register('branchSelected', (message, sourcePanelId) => {
-        analytics.track('git_diff_started', { mode: 'branch', branch_name: String(message.branchName ?? '').slice(0, 80) });
         withErrorHandling(ctx, 'branchSelected', async () => {
             await ctx.handleBranchSelected!(sourcePanelId, message.branchName, (message as any).repoId);
         });
@@ -84,7 +74,6 @@ export function registerGitDiffHandlers(
     // ── clearGitDiff ───────────────────────────────────────────────────────
     register('clearGitDiff', () => {
         try {
-            analytics.track('git_diff_cleared');
             ctx.handleClearGitDiff!();
         } catch (err: any) {
             const message = err?.message ?? String(err);

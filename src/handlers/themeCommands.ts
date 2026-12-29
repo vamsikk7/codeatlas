@@ -13,7 +13,6 @@
  */
 
 import * as vscode from 'vscode';
-import { analytics } from '../analytics/mixpanelService';
 import type { PanelManager } from '../views/webview/panelManager';
 import type { WsBridge } from '../server/wsBridge';
 
@@ -28,7 +27,6 @@ function registerTheme(theme: 'light' | 'dark', deps: ThemeCommandDeps): vscode.
     const command = theme === 'light' ? 'codeatlas.lightMode' : 'codeatlas.darkMode';
     const label = theme === 'light' ? 'Light' : 'Dark';
     return vscode.commands.registerCommand(command, () => {
-        analytics.track('theme_changed', { theme });
         context.globalState.update('codeatlas.theme', theme);
         panelManager.setTheme(theme);
         if (wsBridge?.hasClients()) wsBridge.broadcast({ type: 'setTheme', theme });

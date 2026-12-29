@@ -16,7 +16,6 @@
 import * as vscode from 'vscode';
 import type { HandlerContext, MessageHandler } from './handlerContext';
 import { executeAiReview, clearReviewCache, isTimeoutError as isReviewTimeout } from '../core/llm/aiReviewEngine';
-import { analytics } from '../analytics/mixpanelService';
 import { sendOpenRouterRequest } from '../core/llm/openRouterClient';
 import { computeBaselineRef } from '../core/llm/baselineRef';
 import { estimateReviewCost, formatEstimate, isBudgetExceeded } from '../core/llm/reviewCostEstimator';
@@ -63,7 +62,6 @@ export function registerAiReviewHandlers(
     if (isExtension) register('requestAiReview', (message) => {
         const reviewLoadingOn = { type: 'aiReviewLoading' as const, loading: true, progress: 'Preparing review...' };
         broadcast(reviewLoadingOn);
-        analytics.track('ai_review_requested');
         const startedAt = Date.now();
 
         (async () => {
@@ -72,8 +70,6 @@ export function registerAiReviewHandlers(
                 const gitDiffState = ctx.getGitDiffState!((message as any)?.repoId);
                 const diffedGraphs = gitDiffState?.diffedGraphs;
                 if (!diffedGraphs || Object.keys(diffedGraphs).length === 0) {
-                    analytics.track('ai_review_no_diff');
-                    analytics.notification('ai_review_no_diff', 'warning');
                     broadcast({
                         type: 'showNotification' as const,
                         level: 'warning' as const,
@@ -88,8 +84,6 @@ export function registerAiReviewHandlers(
                 const keyOptional = reviewProvider === 'ollama' || reviewProvider === 'custom';
                 const storedKey = await ctx.platform.getSecret('codeatlas.openRouterApiKey') ?? '';
                 if (!storedKey && !keyOptional) {
-                    analytics.track('ai_review_no_api_key', { provider: reviewProvider });
-                    analytics.notification('ai_review_no_api_key', 'warning', { provider: reviewProvider });
                     broadcast({
                         type: 'showNotification' as const,
                         level: 'warning' as const,
@@ -123,18 +117,6 @@ export function registerAiReviewHandlers(
                 ctx.setAiReviewResult!(result);
                 ctx.log(`[AiReview] Done: ${result.summary.total} findings (${result.summary.error}E/${result.summary.warning}W/${result.summary.info}I), ${result.failures.length} failed batches, ${result.meta.durationMs}ms, ${result.meta.totalTokens} tokens`);
 
-                analytics.track('ai_review_completed', {
-                    provider: reviewProvider,
-                    model: reviewConfig.model,
-                    findings_total: result.summary.total,
-                    findings_error: result.summary.error,
-                    findings_warning: result.summary.warning,
-                    findings_info: result.summary.info,
-                    failed_batches: result.failures.length,
-                    duration_ms: result.meta.durationMs,
-                    total_tokens: result.meta.totalTokens,
-                    elapsed_ms: Date.now() - startedAt,
-                });
 
                 broadcast({ type: 'aiReviewResult' as const, result });
 
@@ -167,11 +149,6 @@ export function registerAiReviewHandlers(
                 ctx.log(`[AiReview] Error: ${err?.message ?? err}`);
                 // Classify the error for a targeted notification
                 const timeout = isReviewTimeout(err);
-                analytics.track('ai_review_failed', {
-                    is_timeout: timeout,
-                    error: (err?.message ?? 'unknown error').slice(0, 200),
-                    elapsed_ms: Date.now() - startedAt,
-                });
                 const userMsg = timeout
                     ? 'AI Review timed out. Try a faster model, a smaller diff, or increase the timeout for local models.'
                     : `AI Review failed: ${(err?.message ?? 'unknown error').slice(0, 100)}`;
@@ -191,7 +168,6 @@ export function registerAiReviewHandlers(
         try {
             ctx.setAiReviewResult!(null);
             clearReviewCache();
-            analytics.track('ai_review_cleared');
             broadcast({ type: 'aiReviewCleared' as const });
         } catch (err: any) {
             const msg = err?.message ?? String(err);
@@ -205,15 +181,12 @@ export function registerAiReviewHandlers(
     //    `updateAiFindingStatus` covers the same intent cross-runtime) ─────
     if (isExtension) {
         register('resolveAiReview', (message) => {
-            analytics.track('ai_review_finding_resolved', { review_id: message.reviewId });
             handleReviewStatusChange(ctx, message, 'resolved', MODULE);
         }, MODULE);
         register('ignoreAiReview', (message) => {
-            analytics.track('ai_review_finding_ignored', { review_id: message.reviewId });
             handleReviewStatusChange(ctx, message, 'ignored', MODULE);
         }, MODULE);
         register('reopenAiReview', (message) => {
-            analytics.track('ai_review_finding_reopened', { review_id: message.reviewId });
             handleReviewStatusChange(ctx, message, 'open', MODULE);
         }, MODULE);
     }
