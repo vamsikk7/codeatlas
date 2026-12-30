@@ -42,6 +42,13 @@ jobs:
       - name: Unit tests (extension + webview)
         run: npm test
 
+      # The npm package as a user gets it: packed, then installed outside the
+      # repo with scripts off and a throwaway HOME. 5.3.0 shipped without
+      # chokidar and two of its bundles because every other check ran the
+      # bundle inside the repo, where node_modules resolves anything.
+      - name: npm tarball smoke
+        run: node scripts/build-mcp-package.js && node qa/npm-tarball-smoke.mjs mcp-package 7796
+
       # Package exactly as release.yml does. vsce refuses to package when, for
       # example, @types/vscode is newer than engines.vscode; that broke every
       # packaging path from 2026-10-04 to 2026-12-29 while this workflow only

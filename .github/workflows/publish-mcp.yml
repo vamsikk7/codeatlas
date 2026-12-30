@@ -54,6 +54,12 @@ jobs:
           ls mcp-package/dist/grammars/*.wasm | head -1 >/dev/null
           echo "Tarball contents look correct."
 
+      # Install the packed tarball outside the repo (scripts off, throwaway
+      # HOME) and check --version, stdio tools, --browser with a file edit,
+      # and the review bundles, before anything is published.
+      - name: Smoke-test the packed tarball
+        run: node qa/npm-tarball-smoke.mjs mcp-package 7796
+
       - name: Publish to npm
         working-directory: mcp-package
         run: npm publish --access public --ignore-scripts
