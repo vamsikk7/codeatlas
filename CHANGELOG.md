@@ -12,6 +12,9 @@ All notable changes to the CodeAtlas extension are documented here.
   repository's `.vscode/mcp.json`. Before, the entries went to `~/.claude/settings.json`, `~/.codex/config.json` and
   `github.copilot.chat.mcpServers` in settings.json, which those clients do not read. Entries left there by earlier
   versions are ignored by the clients and can be deleted.
+- **The MCP server builds its own index when VS Code is closed.** In a folder the extension has indexed, the server
+  used to read the extension's index read-only whenever it had none of its own, even with VS Code closed, so it could
+  serve an old index indefinitely. It now borrows that index only while the extension is running.
 
 ## [9.4.0] - 2026-12-30
 

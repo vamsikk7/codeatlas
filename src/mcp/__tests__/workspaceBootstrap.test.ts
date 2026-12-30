@@ -347,10 +347,10 @@ describe('WorkspaceBootstrap — multi-repo indexing (F28)', () => {
     it('never writes the extension\'s stores it falls back to (UX-55), and says so', async () => {
         const ws = tmpdir('mcp-multi-f28-ux55-');
         seedMultiRepo(ws);
-        // The extension's index: multi-repo stores under `.codeatlas`.
+        // The extension's index: multi-repo stores under `.codeatlas`, and the
+        // extension is still running (it holds `.codeatlas/.mcp-owner`).
         const ext = new WorkspaceBootstrap(ws, { log: () => { /* */ }, storageDirName: '.codeatlas' });
         expect((await ext.start()).status).toBe('ready');
-        ext.stop();
         const extDbs = ['orders-api', 'billing-svc'].map((r) => path.join(ws, r, '.codeatlas', 'state.db'));
         const before = extDbs.map((f) => fs.readFileSync(f));
 
@@ -362,6 +362,32 @@ describe('WorkspaceBootstrap — multi-repo indexing (F28)', () => {
         writeFile(ws, 'orders-api/src/server.js',
             "const app = require('express')();\napp.get('/orders2', function list2(req, res) { res.json([]); });\napp.listen(3000);\n");
         expect(await mcp.handleFileChange('orders-api/src/server.js')).toBe(false);
+        mcp.stop();
+        ext.stop();
+        extDbs.forEach((f, i) => expect(fs.readFileSync(f).equals(before[i]), f).toBe(true));
+        fs.rmSync(ws, { recursive: true, force: true });
+    }, 60_000);
+
+    // F47 (2026-12-30): with the extension closed, its `.codeatlas` index is no
+    // one's to keep fresh; serving it read-only froze the MCP server on
+    // whatever the extension last wrote (an old analyzer's routes included).
+    it('builds its own index when no running process owns the extension\'s (F47)', async () => {
+        const ws = tmpdir('mcp-multi-f47-');
+        seedMultiRepo(ws);
+        const ext = new WorkspaceBootstrap(ws, { log: () => { /* */ }, storageDirName: '.codeatlas' });
+        expect((await ext.start()).status).toBe('ready');
+        ext.stop(); // VS Code closed: the lock is released.
+        const extDbs = ['orders-api', 'billing-svc'].map((r) => path.join(ws, r, '.codeatlas', 'state.db'));
+        const before = extDbs.map((f) => fs.readFileSync(f));
+
+        const mcp = new WorkspaceBootstrap(ws, { log: () => { /* */ }, storageDirName: '.codeatlas-sa' });
+        const status = await mcp.start();
+        expect(status.status).toBe('ready');
+        if (status.status === 'ready') expect(status.mode).toBe('read_write');
+        const multi = mcp.getMultiRepo();
+        expect(multi, 'multi-repo mode').not.toBeNull();
+        for (const st of multi!.repoStores.values()) expect(st.getDbPath()).toContain('.codeatlas-sa');
+        expect(routesByRepo(mcp)).toEqual(EXPECTED);
         mcp.stop();
         extDbs.forEach((f, i) => expect(fs.readFileSync(f).equals(before[i]), f).toBe(true));
         fs.rmSync(ws, { recursive: true, force: true });

@@ -389,3 +389,27 @@ describe('per-store lock scoping (.codeatlas vs .codeatlas-sa)', () => {
         fs.rmSync(dir, { recursive: true, force: true });
     });
 });
+
+describe('isLockHeldByLiveProcess decides the F47 fallback', () => {
+    const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'codeatlas-owned-'));
+
+    it('is true while a live process holds the lock, false after release', () => {
+        const ws = fresh();
+        const lock = acquireWorkspaceLock(ws, 'vscode-extension', '.codeatlas');
+        expect(lock).not.toBeNull();
+        expect(isLockHeldByLiveProcess(ws, '.codeatlas')).toBe(true);
+        expect(isLockHeldByLiveProcess(ws, '.codeatlas-sa')).toBe(false);
+        lock!.release();
+        expect(isLockHeldByLiveProcess(ws, '.codeatlas')).toBe(false);
+        fs.rmSync(ws, { recursive: true, force: true });
+    });
+
+    it('is false for a lock left by a dead process', () => {
+        const ws = fresh();
+        fs.mkdirSync(path.join(ws, '.codeatlas'));
+        // PIDs are far below 2^22 on every supported OS, so this one is not running.
+        fs.writeFileSync(path.join(ws, '.codeatlas', LOCK_FILE_NAME), JSON.stringify({ pid: 4_000_000, startedAt: 0 }));
+        expect(isLockHeldByLiveProcess(ws, '.codeatlas')).toBe(false);
+        fs.rmSync(ws, { recursive: true, force: true });
+    });
+});

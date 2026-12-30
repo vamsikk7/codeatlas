@@ -22,7 +22,7 @@ import * as path from 'path';
 import { SnapshotStore } from '../core/storage/snapshotStore';
 import { SyncOrchestrator } from '../core/sync/syncOrchestrator';
 import { CommentStore } from '../core/storage/commentStore';
-import { acquireWorkspaceLockPreferred, type AcquiredLock } from '../core/storage/workspaceLock';
+import { acquireWorkspaceLockPreferred, isLockHeldByLiveProcess, type AcquiredLock } from '../core/storage/workspaceLock';
 import { AggregatorStore } from '../core/storage/aggregatorStore';
 import { MONOREPO_DB_FILE } from '../core/storage/monorepoDbSchema';
 import type { RepoRow } from '../core/storage/storeInterfaces';
@@ -269,12 +269,20 @@ export class WorkspaceBootstrap {
         const storageDir = this.opts.storageDirName ?? '.codeatlas';
         let effectiveStorageDir = storageDir;
         let monorepoDbPath = path.join(resolveStorageDir(this.workspaceRoot, storageDir), MONOREPO_DB_FILE);
+        // F47 (2026-12-30): only while a live process (the running extension)
+        // owns that index. With VS Code closed nobody keeps it fresh, and
+        // serving it read-only froze this server on whatever the extension
+        // last wrote, older analyzers' routes included; build our own instead.
         if (!fs.existsSync(monorepoDbPath) && storageDir !== '.codeatlas') {
             const fallback = path.join(this.workspaceRoot, '.codeatlas', MONOREPO_DB_FILE);
             if (fs.existsSync(fallback)) {
-                log(`multi-repo: ${monorepoDbPath} missing; falling back to ${fallback} (extension storage)`);
-                effectiveStorageDir = '.codeatlas';
-                monorepoDbPath = fallback;
+                if (isLockHeldByLiveProcess(this.workspaceRoot, '.codeatlas')) {
+                    log(`multi-repo: ${monorepoDbPath} missing; reading ${fallback} (the running extension's index)`);
+                    effectiveStorageDir = '.codeatlas';
+                    monorepoDbPath = fallback;
+                } else {
+                    log(`multi-repo: ${fallback} exists but no running process owns it; building this server's own index in ${storageDir}`);
+                }
             }
         }
         // #MCP-MULTI-1 (2026-06-07): when no monorepo.db exists at all

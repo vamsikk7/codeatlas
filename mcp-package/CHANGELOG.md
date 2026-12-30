@@ -9,6 +9,9 @@
   `[mcp_servers.codeatlas]` in `~/.codex/config.toml`. VS Code: the repository's `.vscode/mcp.json`. Before, the
   entries went to files those clients do not read (`~/.claude/settings.json`, `~/.codex/config.json`,
   `github.copilot.chat.mcpServers`); old entries there are ignored and can be deleted.
+- **The server builds its own index when VS Code is closed.** In a folder the extension has indexed it used to read
+  the extension's index read-only whenever it had none of its own, even with VS Code closed, and could serve an old
+  index indefinitely. It now borrows that index only while the extension is running.
 
 ## 5.4.0 - 2026-12-30
 
