@@ -75,6 +75,15 @@ calls home. Routes now read as the URLs your server actually answers.
   re-attach to the new one.
 - **The minimum VS Code stays 1.85.**
 
+### Known issues (fixes planned for 9.4.1 / 5.4.1)
+
+- `npx @codeatlas/mcp setup` (and the automatic setup on `npm install`) writes the entries for Claude Code, Codex CLI
+  and VS Code Copilot Chat to files those clients do not read. Use `claude mcp add codeatlas -- npx -y
+  @codeatlas/mcp "$(pwd)"` or `codex mcp add codeatlas -- npx -y @codeatlas/mcp "$(pwd)"` instead.
+- In a folder the VS Code extension has indexed, the MCP server serves the extension's index read-only when its own
+  index does not exist yet, even if VS Code is closed, so it can show an older index. Opening the folder once in
+  VS Code with CodeAtlas 9.4.0 refreshes that index (the extension re-indexes on start).
+
 ## [9.3.0] - 2026-08-09
 
 Sign in from the browser view, and a big correctness win: an edit now lights up every layer that depends on it — all the way up to the System Design map.

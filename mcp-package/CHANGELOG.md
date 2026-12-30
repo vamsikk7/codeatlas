@@ -49,6 +49,15 @@ npx -y @codeatlas/mcp@latest /path/to/repo --browser  # plus the diagrams in you
   so you never keep the old routes.
 - Comments or review findings attached to an old route may not re-attach to the new one.
 
+### Known issues (fixes planned for 5.4.1)
+
+- `setup` (and the automatic setup on `npm install`) writes the entries for Claude Code, Codex CLI and VS Code Copilot
+  Chat to files those clients do not read. Use `claude mcp add codeatlas -- npx -y @codeatlas/mcp "$(pwd)"` or
+  `codex mcp add codeatlas -- npx -y @codeatlas/mcp "$(pwd)"` instead.
+- In a folder the VS Code extension has indexed, the server serves the extension's index read-only when its own
+  index does not exist yet, even if VS Code is closed, so it can show an older index. Opening the folder once in
+  VS Code with CodeAtlas 9.4.0 refreshes that index (the extension re-indexes on start).
+
 ## 5.3.0
 
 Pairs with `codeatlas-live@9.3.0`. Change reporting now propagates through every layer, and the browser view supports signing in.
