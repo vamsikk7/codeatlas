@@ -4,13 +4,16 @@
 // few tool calls, and leave every outbound attempt in <log>.
 //
 // Usage: node qa/egress-mcp.mjs <bundle> <workspace> qa/egress-preload.cjs <log>
-//   OPT_IN=1 runs with CODEATLAS_TELEMETRY=1 as a positive control.
-// Verifies D-1/D-2: a default install makes no outbound connection. For a
-// meaningful check, build with dummy CODEATLAS_MIXPANEL_TOKEN / CODEATLAS_SENTRY_DSN
-// so the telemetry paths exist; the 2026-12-29 run logged 0 lines by default and
-// Mixpanel + Sentry attempts when opted in.
+//   OPT_IN=1 sets CODEATLAS_TELEMETRY=1, the old opt-in. Since D-15 (no analytics
+//   code) it must log nothing either; it is no longer a positive control.
+// Verifies D-1/D-2/D-15: the server makes no outbound connection. The log file
+// is only created on an attempt. Positive control for the hook itself:
+//   EGRESS_LOG=<log> node -r ./qa/egress-preload.cjs -e "require('net').connect(9,'203.0.113.7').on('error',()=>{})"
+// must leave one line (checked 2026-12-30).
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-const [bundle, ws, preload, log] = process.argv.slice(2);
+const [bundle, ws, preloadArg, log] = process.argv.slice(2);
+// `-r qa/…` is resolved like a package name from node_modules; make it a path.
+const preload = path.resolve(preloadArg);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-egress-'));
 const env = { ...process.env, HOME: home, EGRESS_LOG: log }; delete env.CODEATLAS_TELEMETRY; delete env.DO_NOT_TRACK;
 if (process.env.OPT_IN === '1') env.CODEATLAS_TELEMETRY = '1';
