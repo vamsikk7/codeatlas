@@ -27,7 +27,7 @@ import { CommentStore } from './core/storage/commentStore';
 import { SyncOrchestrator } from './core/sync/syncOrchestrator';
 import { multiRepoStoresPopulated } from './core/sync/multiRepoGuards';
 import { resolvePerRepoGraph } from './core/sync/perRepoGraphResolver';
-import { buildCrossRepoEdges } from './core/sync/skeletalL1';
+import { buildCrossRepoEdges, summarizeRepoServices, enrichRepoNodes, type RepoCardSummary } from './core/sync/skeletalL1';
 import { SourceNavigator } from './core/navigation/sourceNavigator';
 import { safeResolve } from './core/navigation/pathValidator';
 import { resolveUnderRoot } from './core/navigation/pathUtils';
@@ -2920,6 +2920,19 @@ export async function activate(context: vscode.ExtensionContext) {
                                 g = { ...g, edges: [...(g.edges ?? []), ...injected] };
                                 outputChannel.appendLine(`[requestRoute system-design] workspace L1: injected ${injected.length} cross-repo edge(s) from table (${g.nodes.length} nodes)`);
                             }
+                            // F41 — the workspace L1 is built from the repo registry, so
+                            // its cards had no framework badge or route count. Fill them
+                            // from each repo's own services.
+                            const summaries = new Map<string, RepoCardSummary>();
+                            for (const n of g.nodes as any[]) {
+                                const m = n?.meta;
+                                if (!m?.repoId || typeof m.rootPath !== 'string') continue;
+                                try {
+                                    const st: any = await repoStoreRegistry.getRepoStoreLoaded(path.join(workspaceRoot, m.rootPath));
+                                    summaries.set(m.repoId, summarizeRepoServices(st?.getWorking?.()?.services));
+                                } catch { /* card stays as is */ }
+                            }
+                            g = enrichRepoNodes(g, (n) => summaries.get((n.meta as any)?.repoId));
                         }
                     } catch { /* fall back to primary-store copy */ }
                 }

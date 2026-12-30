@@ -4,7 +4,7 @@
  * Pure-function unit tests. No file system. No DB. No registry.
  */
 import { describe, it, expect } from 'vitest';
-import { buildSkeletalL1, buildCrossRepoEdges } from '../skeletalL1';
+import { buildSkeletalL1, buildCrossRepoEdges, summarizeRepoServices, enrichRepoNodes } from '../skeletalL1';
 import type { RepoRow } from '../../storage/storeInterfaces';
 
 function repo(overrides: Partial<RepoRow> = {}): RepoRow {
@@ -182,5 +182,40 @@ describe('buildSkeletalL1', () => {
         const g = buildSkeletalL1(repos as any, '/ws');
         expect((g.meta as any).bucketed).not.toBe(true);
         expect(g.nodes.length).toBe(50);
+    });
+});
+
+// F41 (2026-12-30): multi-repo System Design cards showed no framework badge
+// and no route count, because the workspace L1 is built from the repo registry
+// alone. Each repo's own services carry both.
+describe('repo cards get each repo\'s framework and routes (F41)', () => {
+    const svc = (over: Partial<Record<string, unknown>>) => ({
+        id: 'service:x', name: 'x', rootPath: '.', technology: 'unknown', category: 'backend',
+        exposedApiCount: 0, consumedApiCount: 0, consumedUrls: [], consumedServices: [], ...over,
+    });
+
+    it('summarises a repo: busiest known technology, summed routes', () => {
+        const s = summarizeRepoServices({
+            a: svc({ technology: 'express', exposedApiCount: 3 }) as any,
+            b: svc({ technology: 'fastapi', exposedApiCount: 7 }) as any,
+            c: svc({ technology: 'unknown', exposedApiCount: 1 }) as any,
+        });
+        expect(s).toEqual({ technology: 'fastapi', category: 'backend', exposedApiCount: 11, consumedApiCount: 0 });
+        expect(summarizeRepoServices({})).toEqual({});
+        expect(summarizeRepoServices(undefined)).toEqual({});
+    });
+
+    it('fills the cards without overwriting what the node already knows', () => {
+        const g = buildSkeletalL1([
+            { repoId: 'r1', name: 'orders-api', rootPath: 'orders-api', realpathHash: 'h1', technology: null, status: 'ready', lastInitAt: 0, errorMessage: null } as any,
+            { repoId: 'r2', name: 'catalog-go', rootPath: 'catalog-go', realpathHash: 'h2', technology: 'gin', status: 'ready', lastInitAt: 0, errorMessage: null } as any,
+        ], '/ws');
+        const out = enrichRepoNodes(g, (n) => (n.meta as any).repoId === 'r1'
+            ? { technology: 'express', category: 'backend', exposedApiCount: 3, consumedApiCount: 0 }
+            : { technology: 'fiber', category: 'backend', exposedApiCount: 2, consumedApiCount: 0 });
+        const m1 = out.nodes[0].meta as any; const m2 = out.nodes[1].meta as any;
+        expect([m1.technology, m1.exposedApiCount]).toEqual(['express', 3]);
+        expect([m2.technology, m2.exposedApiCount]).toEqual(['gin', 2]);
+        expect((g.nodes[0].meta as any).exposedApiCount).toBeUndefined(); // input untouched
     });
 });

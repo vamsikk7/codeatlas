@@ -27,7 +27,7 @@ import type { SnapshotStore } from '../core/storage/snapshotStore';
 import type { CommentStore } from '../core/storage/commentStore';
 import { aggregateMultiRepoCounts, stripForeignServiceRows } from '../core/storage/workspaceInfoAggregator';
 import { getLazyGraphMap } from '../core/storage/lazyGraphMap';
-import { buildSkeletalL1, buildCrossRepoEdges } from '../core/sync/skeletalL1';
+import { buildSkeletalL1, buildCrossRepoEdges, summarizeRepoServices, enrichRepoNodes } from '../core/sync/skeletalL1';
 import { markMultiRepoL1Diff } from '../core/sync/multiRepoL1Diff';
 import { buildTour, buildWorkspaceMetaTour, toLiteSteps } from '../core/analysis/tourBuilder';
 import { computeExtractionConfidence } from '../core/analysis/extractionConfidence';
@@ -1622,6 +1622,15 @@ function handleRequestRoute(deps: StandaloneHandlerDeps, msg: { graphId?: string
                 const existing = new Set((graph.edges ?? []).map((e: any) => e.id));
                 const injected = buildCrossRepoEdges(graph.nodes as any, httpEdges2 as any).filter((e) => !existing.has(e.id));
                 if (injected.length) graph = { ...graph, edges: [...(graph.edges ?? []), ...injected] } as DiagramGraph;
+                // F41 — fill each repo card's framework and route count from that
+                // repo's own services (the L1 is built from the registry alone).
+                const repoStores = deps.multiRepo!.perRepoStores;
+                graph = enrichRepoNodes(graph, (n) => {
+                    try {
+                        const st = repoStores?.get((n.meta as any)?.repoId);
+                        return st ? summarizeRepoServices((st.getWorking() as any)?.services) : undefined;
+                    } catch { return undefined; }
+                });
             }
             // #852 — the skeletal/aggregator L1 carries no per-repo diff, so a
             // sub-repo with an in-repo edit showed no `~` on its L1 service

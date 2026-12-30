@@ -172,3 +172,53 @@ export function buildSkeletalL1(
         },
     };
 }
+
+/** What a repo card shows, from that repo's own services (F41). */
+export interface RepoCardSummary {
+    technology?: string;
+    category?: string;
+    exposedApiCount?: number;
+    consumedApiCount?: number;
+}
+
+/**
+ * Summarise one repo's services for its L1 card: the technology of its
+ * busiest service with a known technology, `backend` when any service is a
+ * backend, and the summed exposed and consumed API counts. Empty for a repo
+ * whose index has no services yet.
+ */
+export function summarizeRepoServices(
+    services: Record<string, { technology?: string; category?: string; exposedApiCount?: number; consumedApiCount?: number }> | undefined,
+): RepoCardSummary {
+    const list = Object.values(services ?? {});
+    if (list.length === 0) return {};
+    const known = list.filter((s) => s.technology && s.technology !== 'unknown')
+        .sort((a, b) => (b.exposedApiCount ?? 0) - (a.exposedApiCount ?? 0));
+    const categories = list.map((s) => s.category ?? 'backend');
+    return {
+        technology: known[0]?.technology,
+        category: categories.includes('backend') ? 'backend' : categories[0],
+        exposedApiCount: list.reduce((n, s) => n + (s.exposedApiCount ?? 0), 0),
+        consumedApiCount: list.reduce((n, s) => n + (s.consumedApiCount ?? 0), 0),
+    };
+}
+
+/**
+ * Copy each repo's card summary into its L1 node (a new graph; the input is
+ * not changed). A technology the node already knows is kept; counts and the
+ * category come from the repo's own index.
+ */
+export function enrichRepoNodes(graph: DiagramGraph, summaryFor: (node: GraphNode) => RepoCardSummary | undefined): DiagramGraph {
+    const nodes = graph.nodes.map((n) => {
+        if (!(n.meta as any)?.repoId) return n;
+        const s = summaryFor(n);
+        if (!s || Object.keys(s).length === 0) return n;
+        const meta: any = { ...(n.meta ?? {}) };
+        if (s.technology && (!meta.technology || meta.technology === 'unknown')) meta.technology = s.technology;
+        if (s.category) meta.category = s.category;
+        if (s.exposedApiCount !== undefined) meta.exposedApiCount = s.exposedApiCount;
+        if (s.consumedApiCount !== undefined) meta.consumedApiCount = s.consumedApiCount;
+        return { ...n, meta };
+    });
+    return { ...graph, nodes };
+}
