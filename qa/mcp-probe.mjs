@@ -152,8 +152,15 @@ async function probe(workspace) {
     await call('query_snapshot', { sql: 'SELECT COUNT(*) AS n FROM files' });
 
     s.child.kill();
+    // With an empty --storage-dir the server may fall back to an index another
+    // run left in the workspace (`.codeatlas/`, UX-55) and serve it read-only,
+    // "as is". Results from it say nothing about this build (2026-12-30: a
+    // stale js-express index without mount prefixes passed the probe). Probe a
+    // clean copy instead.
+    const foreign = /served as is|belongs to another process|mode=read_only/.exec(s.stderr());
     return {
         workspace: ws,
+        fatal: foreign ? `served another process's index (${foreign[0]}); probe a copy without .codeatlas*` : undefined,
         readyMs,
         status: status ? { fileCount: status.fileCount ?? status.files, apiCount: status.apiCount ?? status.apis } : null,
         repoCount: repos.json?.repos?.length ?? repos.json?.length ?? null,
