@@ -1,12 +1,16 @@
-name: Publish @codeatlas/mcp
+name: npm package check
 
+# Builds @codeatlas/mcp exactly as it is released (production bundle) and
+# smoke-tests the packed tarball. It never publishes: the owner publishes the
+# npm package from their own machine, not from GitHub (2026-12-30).
 on:
   push:
     tags:
       - 'release/mcp/**'
+  workflow_dispatch:
 
 jobs:
-  publish:
+  package-check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -15,7 +19,6 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Install dependencies (root)
         run: npm ci
@@ -56,12 +59,6 @@ jobs:
 
       # Install the packed tarball outside the repo (scripts off, throwaway
       # HOME) and check --version, stdio tools, --browser with a file edit,
-      # and the review bundles, before anything is published.
+      # and the review bundles: the same check release QA runs locally.
       - name: Smoke-test the packed tarball
         run: node qa/npm-tarball-smoke.mjs mcp-package 7796
-
-      - name: Publish to npm
-        working-directory: mcp-package
-        run: npm publish --access public --ignore-scripts
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_CODEATLAS_MCP }}
