@@ -198,6 +198,42 @@ describe('getFunctionSource — resolving entry-point handlers (F14)', () => {
         expect(r?.source).toContain("return view('welcome');");
         expect(r?.source.trim().endsWith('}')).toBe(true);
     });
+
+    // F44 (2026-12-30): handlers that are not functions in their file. The
+    // release probe got "Function not found" for both shapes below, with the
+    // anchors the parsers really store (one character, at the registration).
+    const apiAt = (filePath: string, handlerName: string, start: number) => ({
+        [`ANY:/x::${filePath}::${handlerName}`]: { apiId: `ANY:/x::${filePath}::${handlerName}`, method: 'ANY', route: '/x', handlerName, filePath, anchor: { filePath, symbol: handlerName, span: { start, end: start + 1 } } },
+    });
+
+    it('returns the registration for a wrapped default export (Next.js + tRPC)', () => {
+        const ts = "import * as trpcNext from '@trpc/server/adapters/next';\nimport { appRouter } from '~/server/routers/_app';\n\nexport default trpcNext.createNextApiHandler({\n  router: appRouter,\n  // don't log here\n  onError({ error }) {\n    console.error(error);\n  },\n});\n";
+        const fp = 'src/pages/api/trpc/[trpc].ts';
+        const s = snap({ [fp]: file(fp, []) }, apiAt(fp, 'createNextApiHandler', ts.indexOf('export default')));
+        const r = getFunctionSource(s, fp, 'createNextApiHandler', () => ts);
+        expect(r?.resolvedVia).toBe('anchor');
+        expect(r?.source.startsWith('export default trpcNext.createNextApiHandler({')).toBe(true);
+        expect(r?.source).toContain('console.error(error);');
+        expect(r?.source.endsWith('});')).toBe(true);
+        expect(r?.lineRange).toEqual({ startLine: 4, endLine: 10 });
+    });
+
+    it('returns the mount line for a nested router (axum `.nest("/a", b)`)', () => {
+        const rs = 'fn app() -> Router {\n    let c = Router::new().route("/c", get(|| async {}));\n    let b = Router::new().nest("/b", c);\n    Router::new().nest("/a", b)\n}\n';
+        const fp = 'axum/benches/benches.rs';
+        const start = rs.indexOf('.nest("/a"');
+        const s = snap({ [fp]: file(fp, []) }, apiAt(fp, 'b', start));
+        const r = getFunctionSource(s, fp, 'b', () => rs);
+        expect(r?.resolvedVia).toBe('anchor');
+        expect(r?.source).toBe('Router::new().nest("/a", b)');
+        expect(r?.lineRange?.startLine).toBe(4);
+    });
+
+    it('still returns null when no entry point in the file has that handler', () => {
+        const fp = 'src/app.ts';
+        const s = snap({ [fp]: file(fp, []) }, apiAt(fp, 'other', 0));
+        expect(getFunctionSource(s, fp, 'createNextApiHandler', () => 'export default x;\n')).toBeNull();
+    });
 });
 
 describe('getApiSurfaceDiff', () => {

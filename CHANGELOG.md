@@ -46,7 +46,8 @@ calls home. Routes now read as the URLs your server actually answers.
   reports the whole workspace's file and entry-point counts and lists each repo with its own; pass `repoId` to
   scope it to one repo.
 - **`get_function_source` (MCP) finds the handler in more shapes:** class members, imported functions and anonymous
-  route handlers.
+  route handlers. For a handler that is not a function in its file, such as a wrapped default export
+  (`export default createNextApiHandler({ … })`) or a mounted router, it returns the registration statement.
 - **API Testing opens much faster:** about 0.5 s instead of 8 s on a typical Express project in our tests. Its
   results go only to the tab that asked.
 - **The Knowledge Map no longer marks every node as "added"** right after the first index.

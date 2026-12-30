@@ -672,7 +672,9 @@ export interface FunctionSource {
      * an exact symbol in that file: 'class-member' (bare method name → its
      * class-qualified symbol), 'import' (defined in a module the file imports),
      * 'workspace-unique' (the only function with that name in the workspace),
-     * 'anchor' (an anonymous handler, sliced from its route registration).
+     * 'anchor' (an anonymous handler, sliced from its route registration, or a
+     * handler that is no function in the file, such as a wrapped default export
+     * or a mounted router: its registration statement, F44).
      */
     resolvedVia?: 'class-member' | 'import' | 'workspace-unique' | 'anchor';
 }
@@ -739,6 +741,61 @@ export function getFunctionSource(
         }
     }
     if (matches.length === 1) return { ...sliceFunction(matches[0].fp, matches[0].fn, resolveContent), resolvedVia: 'workspace-unique' };
+    // 6. F44: the handler is not a function in this file: a wrapped default export
+    //    (`export default createNextApiHandler({ … })`) or a mounted router
+    //    (`.nest("/a", b)`). Return the registration statement the entry point
+    //    is anchored to, rather than "not found".
+    const api = Object.values(snapshot.apiIndex ?? {}).find((a) =>
+        a.filePath === filePath && a.handlerName === symbolName && typeof a.anchor?.span?.start === 'number');
+    const content = api ? resolveContent(filePath) : undefined;
+    const range = api && content ? registrationRange(content, api.anchor!.span!.start) : null;
+    if (content && range) {
+        const source = content.slice(range.start, range.end);
+        const startLine = (content.slice(0, range.start).match(/\n/g)?.length ?? 0) + 1;
+        return {
+            filePath, name: symbolName, kind: 'variable', signature: source.split('\n')[0].trim(),
+            span: range, source,
+            lineRange: { startLine, endLine: startLine + (source.match(/\n/g)?.length ?? 0) },
+            resolvedVia: 'anchor',
+        };
+    }
+    return null;
+}
+
+/**
+ * The statement around a registration anchor: from the first non-blank
+ * character of the anchor's line to the end of its bracketed call, following
+ * method chains (`Router::new().nest("/a", b)`) and taking a trailing `;`.
+ * Strings and comments are skipped. Returns null when the statement runs out
+ * of its enclosing block or past 20k characters.
+ */
+function registrationRange(content: string, at: number): { start: number; end: number } | null {
+    if (at < 0 || at >= content.length) return null;
+    let start = content.lastIndexOf('\n', at - 1) + 1;
+    while (start < at && (content[start] === ' ' || content[start] === '\t')) start++;
+    const limit = Math.min(content.length, start + 20_000);
+    let depth = 0;
+    let sawBracket = false;
+    let quote: string | null = null;
+    for (let i = start; i < limit; i++) {
+        const ch = content[i];
+        if (quote) { if (ch === '\\') { i++; continue; } if (ch === quote) quote = null; continue; }
+        if (ch === '/' && content[i + 1] === '/') { const nl = content.indexOf('\n', i); if (nl === -1) return null; i = nl - 1; continue; }
+        if (ch === '/' && content[i + 1] === '*') { const close = content.indexOf('*/', i + 2); if (close === -1) return null; i = close + 1; continue; }
+        if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') { depth++; sawBracket = true; continue; }
+        if (ch === ')' || ch === ']' || ch === '}') {
+            depth--;
+            if (depth < 0) return null;
+            if (depth > 0) continue;
+            let j = i + 1;
+            while (j < limit && /\s/.test(content[j])) j++;
+            if (content[j] === '.' || (content[j] === '?' && content[j + 1] === '.')) { i = j - 1; continue; }
+            return { start, end: content[j] === ';' ? j + 1 : i + 1 };
+        }
+        if (depth === 0 && ch === ';') return { start, end: i + 1 };
+        if (depth === 0 && ch === '\n' && !sawBracket && i > at) return { start, end: i };
+    }
     return null;
 }
 

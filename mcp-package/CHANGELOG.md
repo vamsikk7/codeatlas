@@ -35,7 +35,8 @@ npx -y @codeatlas/mcp@latest /path/to/repo --browser  # plus the diagrams in you
   `as_view()` takes arguments; handlers imported with destructured `require()`.
 - **Fewer false screens in Next.js.** Components next to App Router pages are no longer screens; Expo Router apps
   keep every file under `app/` as a route.
-- **`get_function_source`** finds class members, imported functions and anonymous route handlers.
+- **`get_function_source`** finds class members, imported functions and anonymous route handlers, and returns the
+  registration statement for a handler that is no function in its file (a wrapped default export, a mounted router).
 - **`--storage-dir` with an absolute path** is used as given.
 - **Ollama on Node 18:** the built-in endpoints use `127.0.0.1`, so they no longer resolve to `::1` and fail.
 - File changes made in the server's first moments are picked up, and the "Ready" message counts the entry points
