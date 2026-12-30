@@ -1560,11 +1560,15 @@ export class SyncOrchestrator {
             // find both kinds of twin.
             const handlerKeyToApiId = new Map<string, string>();
             const routeKeyToApiId = new Map<string, string>();
+            // F50: a Go route re-anchored onto its handler's file keeps the router
+            // file in meta.routeDeclFile; key twins by that registration file so
+            // the tracker's copy of the same route is recognised.
+            const declFile = (api: import('../graph/graphTypes').ApiRecord): string => (api.meta as { routeDeclFile?: string } | undefined)?.routeDeclFile ?? api.filePath;
             for (const [apiId, api] of Object.entries(apiIndex)) {
                 if (!api.handlerName.startsWith('anonymous@')) {
-                    handlerKeyToApiId.set(`${api.method}::${api.handlerName}::${api.filePath}`, apiId);
+                    handlerKeyToApiId.set(`${api.method}::${api.handlerName}::${declFile(api)}`, apiId);
                 }
-                routeKeyToApiId.set(`${api.method}::${api.route}::${api.filePath}`, apiId);
+                routeKeyToApiId.set(`${api.method}::${api.route}::${declFile(api)}`, apiId);
             }
             const dropApi = (id: string): void => {
                 this.store.removeWorkingApi(id);
@@ -1573,13 +1577,21 @@ export class SyncOrchestrator {
                 routeKeyToApiId.forEach((v, k) => { if (v === id) routeKeyToApiId.delete(k); });
                 apiCount = Math.max(0, apiCount - 1);
             };
+            let addedGoTrackerRoute = false;
             for (const r of this.routerTracker.resolvedRoutes()) {
                 const apiId = `${r.method}:${r.path}@${r.filePath}`;
                 if (seen.has(apiId)) continue;
 
+                // F50: the same route already exists, re-anchored onto its handler's
+                // file. Keep that record (it points at the handling code) and skip
+                // the tracker's router-file copy, which used to be kept as well.
+                const handlerKey = `${r.method}::${r.handlerName}::${r.filePath}`;
+                const anchoredTwin = handlerKeyToApiId.get(handlerKey) ?? routeKeyToApiId.get(`${r.method}::${r.path}::${r.filePath}`);
+                const anchored = anchoredTwin ? apiIndex[anchoredTwin] : undefined;
+                if (anchored && anchored.filePath !== r.filePath && anchored.route === r.path) continue;
+
                 // (a) Unprefixed-twin drop — same handler+file+method with a
                 // shorter route the cross-file emission supersedes.
-                const handlerKey = `${r.method}::${r.handlerName}::${r.filePath}`;
                 const handlerTwin = handlerKeyToApiId.get(handlerKey);
                 if (handlerTwin) {
                     const twinApi = apiIndex[handlerTwin];
@@ -1605,7 +1617,19 @@ export class SyncOrchestrator {
                     filePath: r.filePath,
                     anchor: { filePath: r.filePath },
                 });
+                if (r.filePath.endsWith('.go')) addedGoTrackerRoute = true;
                 apiCount++;
+            }
+            // F50: anchor the tracker's own Go records onto their handlers' files
+            // too, like per-file records (already-anchored records are left alone).
+            if (addedGoTrackerRoute) {
+                const w = this.store.getWorking();
+                const before = Object.keys(w.apiIndex).length;
+                const reanchoredIndex = resolveGoHandlerAnchors(w.apiIndex, w.files);
+                if (reanchoredIndex !== w.apiIndex) {
+                    this.store.replaceWorkingApiIndex(reanchoredIndex);
+                    apiCount -= before - Object.keys(reanchoredIndex).length;
+                }
             }
         } catch (err: any) {
             this.log(`[Initialize] Cross-file router resolution failed: ${err?.message ?? err}`);
@@ -2783,15 +2807,26 @@ export class SyncOrchestrator {
                         ? 'go'
                         : (filePath.endsWith('.kt') || filePath.endsWith('.kts')) ? 'kotlin' : null;
                     if (trackerLangForFile) {
+                        // F50: mirror init — key by the registration file, keep a
+                        // route already re-anchored onto its handler's file, and
+                        // anchor the tracker's own new records afterwards.
+                        const declFileOf = (api: import('../graph/graphTypes').ApiRecord): string =>
+                            (api.meta as { routeDeclFile?: string } | undefined)?.routeDeclFile ?? api.filePath;
                         const handlerKeyToApiId = new Map<string, string>();
+                        const routeKeyToApiId = new Map<string, string>();
                         for (const api of Object.values(this.store.getWorking().apiIndex)) {
-                            if (api.filePath !== relativePath) continue;
-                            handlerKeyToApiId.set(`${api.method}::${api.handlerName}::${api.filePath}`, api.apiId);
+                            if (declFileOf(api) !== relativePath) continue;
+                            handlerKeyToApiId.set(`${api.method}::${api.handlerName}::${declFileOf(api)}`, api.apiId);
+                            routeKeyToApiId.set(`${api.method}::${api.route}::${declFileOf(api)}`, api.apiId);
                         }
+                        let addedGoTrackerRoute = false;
                         for (const r of this.routerTracker.resolvedRoutes()) {
                             if (r.filePath !== relativePath) continue;
                             const apiId = `${r.method}:${r.path}@${r.filePath}`;
                             const handlerKey = `${r.method}::${r.handlerName}::${r.filePath}`;
+                            const anchoredId = handlerKeyToApiId.get(handlerKey) ?? routeKeyToApiId.get(`${r.method}::${r.path}::${r.filePath}`);
+                            const anchored = anchoredId ? this.store.getWorking().apiIndex[anchoredId] : undefined;
+                            if (anchored && anchored.filePath !== r.filePath && anchored.route === r.path) continue;
                             const twinId = handlerKeyToApiId.get(handlerKey);
                             if (twinId && twinId !== apiId) {
                                 const twin = this.store.getWorking().apiIndex[twinId];
@@ -2809,6 +2844,12 @@ export class SyncOrchestrator {
                                 filePath: r.filePath,
                                 anchor: { filePath: r.filePath },
                             });
+                            if (r.filePath.endsWith('.go')) addedGoTrackerRoute = true;
+                        }
+                        if (addedGoTrackerRoute) {
+                            const w = this.store.getWorking();
+                            const reanchoredIndex = resolveGoHandlerAnchors(w.apiIndex, w.files);
+                            if (reanchoredIndex !== w.apiIndex) this.store.replaceWorkingApiIndex(reanchoredIndex);
                         }
                     }
 

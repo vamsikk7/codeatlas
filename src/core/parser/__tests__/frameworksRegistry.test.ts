@@ -262,7 +262,8 @@ describe('FrameworkRegistry', () => {
         // Real router receiver yields the route.
         const ginSrc = 'router.GET("/users", listUsers)';
         const m2 = /\b(\w+)\s*\.\s*(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|Any|Handle)\s*\(\s*"([^"]*)"/g.exec(ginSrc)!;
-        expect(go!.patterns[0].extract(m2, { ...stdlibCtx, source: ginSrc })).toEqual({ method: 'GET', route: '/users' });
+        // F49: the plugin names the handler from the call's last argument.
+        expect(go!.patterns[0].extract(m2, { ...stdlibCtx, source: ginSrc })).toEqual({ method: 'GET', route: '/users', handlerName: 'listUsers' });
     });
 
     it('Java-Spring plugin (PR-14) covers both java and kotlin languages', async () => {

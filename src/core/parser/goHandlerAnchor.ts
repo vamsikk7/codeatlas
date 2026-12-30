@@ -90,6 +90,9 @@ function tryReanchor(
 ): ApiRecord | null {
     if (!rec.filePath?.endsWith('.go')) return null;
     if (!HTTP_METHODS.has(rec.method)) return null;
+    // Already re-anchored: running the pass again must not move it (a second
+    // pass measures "nearest" from the handler file, not the router file).
+    if ((rec.meta as { routeDeclFile?: string } | undefined)?.routeDeclFile) return null;
     const handler = rec.handlerName;
     // Plain identifier only — skip anonymous closures / synthetic names.
     if (!handler || handler.startsWith('anonymous@') || !/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$/.test(handler)) return null;

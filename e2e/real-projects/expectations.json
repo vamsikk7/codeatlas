@@ -61,8 +61,8 @@
   },
   "go-fiber": {
     "minAnonymousResolutionRate": 0.77,
-    "minApiCount": 405,
-    "minFeatureClusters": 138,
+    "minApiCount": 328,
+    "minFeatureClusters": 137,
     "minFileCount": 411,
     "minFileGraphs": 411,
     "minFlowGraphs": 1527,
@@ -70,9 +70,9 @@
     "minGraphCount": 2540,
     "minMicroservices": 86,
     "minMobileItemCount": 10,
-    "minRouteApiCount": 395,
+    "minRouteApiCount": 318,
     "minSequenceGraphs": 384,
-    "notes": "refreshed 2026-07-19: post-dedupeSameLocationApis (BUG-POLAR-3) correct count; clusters/services unchanged"
+    "notes": "lowered 2026-12-30 for F49/F50: duplicate router-file copies and 5 wrong routes removed; per-entry evidence in BASELINE-NOTES.md"
   },
   "go-gin": {
     "minAnonymousResolutionRate": 1,

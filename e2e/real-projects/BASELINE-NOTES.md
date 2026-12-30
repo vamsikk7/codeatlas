@@ -125,3 +125,26 @@ ts-nextjs-pages, checked entry by entry:
 The full run that produced these values (all 43 repos, `UPDATE_EXPECTATIONS=1` into a scratch copy) put no repo
 below its floor. Other repos also sit above their floors (java-spring-kafka, go-fiber, js-serverless-examples,
 ruby-rails and others), but their floors stay where they are until each gain is explained per entry.
+
+## 2026-12-30: go-fiber floors lowered for F49/F50 (duplicates and phantoms removed)
+
+F49: a Go route's handler is the call's last argument (the first for Echo), so middleware before the handler
+(`auth.Post("/logout", middleware.Protected(), authHandler.Logout)`) no longer makes the route anonymous or names it
+after the middleware or the enclosing function. F50: when a route had been re-anchored onto its handler's file, the
+cross-file router tracker kept its own router-file copy of the same route as well; the twin check now keys by the
+registration file (`meta.routeDeclFile`), keeps the anchored record, and anchors the tracker's new records too.
+
+go-gin, go-echo and go-chi are identical entry for entry. go-fiber, classified entry by entry against `3ef4ed9`
+(full id lists in the maintainers' evidence file `go-fiber-f49-f50-2026-12-30.txt`):
+
+| Metric | Before | After | Why |
+|---|---|---|---|
+| Entry points | 405 | 328 | 104 ids removed, 27 added: 99 removed ids were duplicates whose route is still present (router-file copies of re-anchored routes); 27 added ids are the same routes with the right handler or anchor |
+| Route APIs | 395 | 318 | the same duplicates |
+| Feature clusters | 138 | 137 | `gorm` held only `gorm/main.go`, whose 4 routes were router-file copies of `gorm/book/book.go`'s |
+
+The 5 routes that are gone were wrong: `PUT`/`DELETE /:cityID` and `/:userID` in docker-mariadb-clean-arch are
+unprefixed copies of `/api/v1/cities/:cityID` and `/api/v1/users/:userID`, which remain; `GET /private` in auth-jwt
+was a phantom (no such route exists there; the real one is `/api/v1/auth/private` in docker-mariadb-clean-arch,
+unchanged). Duplicate entries across go-fiber fall from 94 to 22. Handlers now named correctly include
+`Logout`, `GetUser`, `UpdateUser`, `DeleteUser`, `CreateProduct`, `DeleteProduct`, `SendVerification`, `GeoLocation`.

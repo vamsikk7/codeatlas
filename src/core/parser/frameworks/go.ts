@@ -21,10 +21,10 @@
  *      stdlib mux is verb-agnostic; we emit GET as the conventional
  *      sentinel).
  *
- * The `goExtract` helper detects inline `func(...)` closures as the
- * second argument and emits `anonymous@<METHOD>:<route>` so the
- * orchestrator's anon-handler path picks up the closure body via
- * `findGoRouteBody`. The helper is defined locally to keep the plugin
+ * The `goExtract` helper names the handler from the call's arguments (the
+ * last one; the first for Echo, F49) and emits `anonymous@<METHOD>:<route>`
+ * for an inline `func(...)` closure so the orchestrator's anon-handler path
+ * picks up the closure body via `findGoRouteBody`. The helper is defined locally to keep the plugin
  * self-contained (it's only used here).
  *
  * Suppression: Go patterns are not in any pre-#703 suppression set.
@@ -34,11 +34,72 @@
 import type { FrameworkPlugin } from './types';
 
 function goExtract(method: string, route: string, m: RegExpMatchArray): { method: string; route: string; handlerName?: string } {
-    const tail = m.input?.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 60) ?? '';
-    if (/^\s*,\s*func\s*\(/.test(tail)) {
-        return { method, route, handlerName: `anonymous@${method}:${route}` };
-    }
+    const h = goRouteHandler(m.input ?? '', (m.index ?? 0) + m[0].length);
+    if (h?.kind === 'closure') return { method, route, handlerName: `anonymous@${method}:${route}` };
+    if (h?.kind === 'named') return { method, route, handlerName: h.name };
     return { method, route };
+}
+
+/**
+ * The handler of a Go route call, read from the arguments after the route
+ * string (`from` = index just past the closing quote). F49: the handler is the
+ * LAST argument for Gin, Fiber, Chi and net/http (`r.GET(path, mw(), h)`),
+ * and the FIRST for Echo, whose route methods take `(path, h, middleware...)`.
+ * Middleware used to make the route anonymous, or to be taken for the handler.
+ * Null when the handler is neither a closure nor a (selector) identifier.
+ */
+export function goRouteHandler(source: string, from: number): { kind: 'closure' } | { kind: 'named'; name: string } | null {
+    const args = goArgsAfter(source, from);
+    // The call did not close inside the scan window (a long closure body):
+    // an inline `func(` right after the route is still a closure.
+    if (args.length === 0) return /^\s*,\s*func\s*\(/.test(source.slice(from, from + 200)) ? { kind: 'closure' } : null;
+    const isEcho = /"github\.com\/labstack\/echo/.test(source);
+    const handler = isEcho ? args[0] : args[args.length - 1];
+    if (handler === undefined) return null;
+    if (/^func\s*\(/.test(handler)) return { kind: 'closure' };
+    const named = handler.match(/^(?:[A-Za-z_]\w*\s*\.\s*)*([A-Za-z_]\w*)$/);
+    return named ? { kind: 'named', name: named[1] } : null;
+}
+
+/**
+ * The top-level arguments that follow the route string in a Go call, up to the
+ * call's closing paren: `, mw(), h.Get)` → `['mw()', 'h.Get']`. Brackets and
+ * string literals are skipped; empty when the call is not closed within 20000
+ * characters.
+ */
+function goArgsAfter(input: string, from: number): string[] {
+    const limit = Math.min(input.length, from + 20000);
+    const args: string[] = [];
+    let depth = 0;
+    let cur = '';
+    let quote: string | null = null;
+    for (let i = from; i < limit; i++) {
+        const ch = input[i];
+        if (quote) {
+            cur += ch;
+            if (ch === '\\' && quote !== '`') { cur += input[++i] ?? ''; continue; }
+            if (ch === quote) quote = null;
+            continue;
+        }
+        if (ch === '"' || ch === '`' || ch === "'") { quote = ch; cur += ch; continue; }
+        if (ch === '(' || ch === '[' || ch === '{') { depth++; cur += ch; continue; }
+        if (ch === ')' || ch === ']' || ch === '}') {
+            if (depth === 0) {
+                if (cur.trim()) args.push(cur.trim());
+                return args;
+            }
+            depth--;
+            cur += ch;
+            continue;
+        }
+        if (ch === ',' && depth === 0) {
+            if (cur.trim()) args.push(cur.trim());
+            cur = '';
+            continue;
+        }
+        cur += ch;
+    }
+    return [];
 }
 
 /**

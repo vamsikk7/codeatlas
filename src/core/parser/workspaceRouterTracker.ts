@@ -25,6 +25,8 @@
  * conditional registration — are out of scope; #358 will track residuals.
  */
 
+import { goRouteHandler } from './frameworks/go';
+
 export interface WorkspaceRoute {
     method: string;
     path: string;
@@ -332,6 +334,10 @@ function collectGoRoutesIn(body: string, paramName: string, baseOffset: number, 
             `\\b${escaped}\\s*\\.\\s*${verbAlternation}\\s*\\(\\s*"([^"]*)"\\s*,\\s*([\\w.]+)`,
             'g',
         );
+        // F49: the handler is read from the whole argument list (the last
+        // argument; the first for Echo), not the second one, which is often
+        // middleware (`g.Post("/x", middleware.Protected(), h.X)`).
+        const routeEnd = (match: RegExpExecArray) => match.index + match[0].length - match[3].length;
         let m: RegExpExecArray | null;
         while ((m = re.exec(body)) !== null) {
             const method = m[1].toUpperCase();
@@ -341,10 +347,15 @@ function collectGoRoutesIn(body: string, paramName: string, baseOffset: number, 
             const fullPath = prefix
                 ? (literalPath ? joinPath(prefix, literalPath) : prefix)
                 : literalPath;
+            const afterPath = body.lastIndexOf('"', routeEnd(m)) + 1;
+            const h = goRouteHandler(body, afterPath);
+            const handlerName = h?.kind === 'closure'
+                ? `anonymous@${method}:${fullPath === '' ? '/' : fullPath}`
+                : h?.kind === 'named' ? h.name : (m[3].split('.').pop() ?? m[3]);
             routes.push({
                 method,
                 path: fullPath,
-                handlerName: m[3].split('.').pop() ?? m[3],
+                handlerName,
                 sourceOffset: baseOffset + m.index,
                 filePath,
             });

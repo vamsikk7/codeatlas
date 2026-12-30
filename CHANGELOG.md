@@ -9,6 +9,10 @@ All notable changes to the CodeAtlas extension are documented here.
 - **API Testing has a Home button** (⌂), like every other view, and no longer shows a leftover "Phase 3 · chain
   runner" label.
 - **Multi-repo System Design cards show each repo's framework and route count**, like a single repo's card.
+- **Go routes with middleware show their real handler.** In Fiber, Gin and Chi the handler is the last argument
+  (`app.Post("/logout", middleware.Protected(), h.Logout)` → `Logout`), in Echo the first; before, such routes
+  were anonymous or named after the middleware or the enclosing function. Go routes registered through router
+  groups are no longer listed twice. The MCP server rebuilds an older index once.
 
 - **`npx @codeatlas/mcp setup` configures Claude Code, Codex CLI and VS Code where they read it.** Claude Code gets
   its entry through its own `claude mcp add`, for this repository only (a project `.mcp.json` when the `claude` CLI

@@ -1325,3 +1325,51 @@ app.Options("/cors", CorsHandler)
         expect(options).toBeDefined();
     });
 });
+
+// F49 (2026-12-30): with middleware between the path and the handler
+// (`auth.Post("/logout", middleware.Protected(), authHandler.Logout)`), the
+// route came out anonymous and a later step named it after the middleware
+// (`Protected`), leaving its sequence graph orphaned. The handler is the last
+// argument of the route call.
+describe('Go routes with middleware arguments (F49)', () => {
+    const detect = (src: string) => detectFrameworkApis(src, 'router.go', 'go' as any)
+        .map((a) => `${a.method} ${a.route} -> ${a.handlerName}`);
+
+    it('names the handler after the middleware (Fiber)', () => {
+        const src = 'package router\n\nfunc Setup(auth fiber.Router) {\n' +
+            '\tauth.Post("/logout", middleware.Protected(), authHandler.Logout)\n' +
+            '\tauth.Get("/me", middleware.Protected(), middleware.Audit("me"), authHandler.Me)\n' +
+            '\tauth.Post("/login", authHandler.Login)\n}\n';
+        expect(detect(src)).toEqual([
+            'POST /logout -> Logout',
+            'GET /me -> Me',
+            'POST /login -> Login',
+        ]);
+    });
+
+    it('keeps a closure after middleware anonymous (Gin)', () => {
+        const src = 'package main\n\nfunc main() {\n\tr := gin.Default()\n' +
+            '\tr.GET("/ping", authRequired(), func(c *gin.Context) {\n\t\tc.JSON(200, gin.H{"ok": true})\n\t})\n' +
+            '\tr.GET("/health", func(c *gin.Context) { c.String(200, "ok") })\n}\n';
+        expect(detect(src)).toEqual([
+            'GET /ping -> anonymous@GET:/ping',
+            'GET /health -> anonymous@GET:/health',
+        ]);
+    });
+
+    it('keeps a long closure anonymous (its body outruns the argument scan)', () => {
+        const body = Array.from({ length: 1500 }, (_, i) => `\t\tlog.Println("line ${i}")`).join('\n');
+        const src = `package main\n\nfunc main() {\n\tapp := fiber.New()\n\tapp.Get("/send", func(c fiber.Ctx) error {\n${body}\n\t\treturn nil\n\t})\n}\n`;
+        expect(detect(src)).toEqual(['GET /send -> anonymous@GET:/send']);
+    });
+
+    it('takes the first argument as the handler in Echo, whose middleware comes after it', () => {
+        const src = 'package main\n\nimport "github.com/labstack/echo/v4"\n\nfunc main() {\n\te := echo.New()\n' +
+            '\te.GET("/users/:id", getUser, middleware.JWT([]byte("secret")))\n' +
+            '\te.POST("/users", h.CreateUser)\n}\n';
+        expect(detect(src)).toEqual([
+            'GET /users/:id -> getUser',
+            'POST /users -> CreateUser',
+        ]);
+    });
+});
