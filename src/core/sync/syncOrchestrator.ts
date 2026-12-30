@@ -2779,7 +2779,12 @@ export class SyncOrchestrator {
                     // prefix-patch friendly).
                     const allRebuiltNonJsApis = [...apis, ...mobileItems];
                     for (const [apiId, api] of Object.entries(this.store.getWorking().apiIndex)) {
-                        if (api.filePath !== relativePath) continue;
+                        // F51: a route belongs to the file that REGISTERS it. A record
+                        // re-anchored onto its handler's file (Go, Rails) keeps that
+                        // file in meta.routeDeclFile; it is removed when its router
+                        // file drops it, and kept when only the handler file changes.
+                        const ownerFile = (api.meta as { routeDeclFile?: string } | undefined)?.routeDeclFile ?? api.filePath;
+                        if (ownerFile !== relativePath) continue;
                         const isAnonymous = typeof api.handlerName === 'string' && api.handlerName.startsWith('anonymous@');
                         const stillPresent = isAnonymous
                             ? allRebuiltNonJsApis.some(a => a.apiId === apiId)

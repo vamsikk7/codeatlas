@@ -13,6 +13,9 @@ All notable changes to the CodeAtlas extension are documented here.
   (`app.Post("/logout", middleware.Protected(), h.Logout)` → `Logout`), in Echo the first; before, such routes
   were anonymous or named after the middleware or the enclosing function. Go routes registered through router
   groups are no longer listed twice. The MCP server rebuilds an older index once.
+- **Editing a handler file keeps its routes, and deleting a route removes it.** For Go and Rails routes shown on
+  their handler's file, a route belongs to the file that registers it: editing the handler file no longer drops the
+  route until the router file is touched, and deleting the route line no longer leaves it behind.
 
 - **`npx @codeatlas/mcp setup` configures Claude Code, Codex CLI and VS Code where they read it.** Claude Code gets
   its entry through its own `claude mcp add`, for this repository only (a project `.mcp.json` when the `claude` CLI
