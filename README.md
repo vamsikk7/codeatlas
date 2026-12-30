@@ -43,7 +43,7 @@ Install the extension. CodeAtlas **auto-scans your workspace on launch** and bui
 3. **Click "Open in Browser"** in the welcome panel or run `CodeAtlas: Open in Browser`
 4. Navigate: click any node to drill deeper through all 5 layers
 
-> No account, no sign-in, no server: everything runs on your machine. (From 9.4.0. The published 9.3.0 still asks you to sign in to view diagrams in the browser.)
+> No account, no sign-in, no server: everything runs on your machine. (From 9.4.0, on Open VSX and npm. The VS Code Marketplace still offers 9.3.0, which asks you to sign in to view diagrams in the browser.)
 
 ### Browser UI
 
@@ -500,8 +500,9 @@ When both run on the same workspace, MCP wins write ownership. The extension wat
 CodeAtlas has no usage analytics and no crash reporting, and no setting turns any
 on. It is open source and fully local: nothing about you or your code is sent
 anywhere unless you connect a service yourself (your LLM provider, GitHub for the
-PR watcher, or your own Sentry project for the error overlay). The published 9.3.0
-still sends anonymous usage events unless you opt out; see [PRIVACY.md](PRIVACY.md).
+PR watcher, or your own Sentry project for the error overlay). The older 9.3.0,
+still offered on the VS Code Marketplace, sends anonymous usage events unless you
+opt out; see [PRIVACY.md](PRIVACY.md).
 
 ---
 

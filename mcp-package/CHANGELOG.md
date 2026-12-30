@@ -1,5 +1,48 @@
 # Changelog
 
+## 5.4.0 - 2026-12-30
+
+Pairs with `codeatlas-live@9.4.0`. Fully local: no account, no sign-in, no analytics. Routes now read as the URLs your
+server actually answers.
+
+```bash
+npx -y @codeatlas/mcp@latest /path/to/repo            # stdio MCP server
+npx -y @codeatlas/mcp@latest /path/to/repo --browser  # plus the diagrams in your browser
+```
+
+### Changed
+
+- **No sign-in.** The browser view (`--browser`) opens diagrams and tools straight away. The sign-in added in 5.3.0
+  and the account header are gone, and the server no longer fetches anything from codeatlas.live.
+- **No analytics.** The usage analytics are removed from the server: no events, no keys, no opt-in. The
+  `CODEATLAS_TELEMETRY` variable does nothing any more, and `doctor` no longer reports a telemetry state.
+- **Routes are the URLs your server answers.** Express nested routers and `forEach` mounts, Fastify
+  `register(..., { prefix })` across files, NestJS `@Controller` prefixes, the Next.js `/api` segment, JAX-RS class
+  `@Path` and Expo `+api` routes. Tools that find endpoints by route use these paths.
+
+### Fixed
+
+- **Multi-repo workspaces.** In a folder of several projects each repo is indexed on its own and answers tools called
+  with its `repoId`; before, the first repo held everything. `get_workspace_status` reports workspace totals and lists
+  each repo with its own counts; pass `repoId` to scope it.
+- **More endpoints found:** Next.js API routes in arrow, wrapped, `export const GET` and re-exported forms; async App
+  Router pages as screens, with `app/page.tsx` at `/`; JAX-RS methods with no body; Django class-based views whose
+  `as_view()` takes arguments; handlers imported with destructured `require()`.
+- **Fewer false screens in Next.js.** Components next to App Router pages are no longer screens; Expo Router apps
+  keep every file under `app/` as a route.
+- **`get_function_source`** finds class members, imported functions and anonymous route handlers.
+- **`--storage-dir` with an absolute path** is used as given.
+- **Ollama on Node 18:** the built-in endpoints use `127.0.0.1`, so they no longer resolve to `::1` and fail.
+- File changes made in the server's first moments are picked up, and the "Ready" message counts the entry points
+  actually stored.
+- Dependency updates for security advisories.
+
+### Notes for existing users
+
+- **The first start after upgrading re-indexes once.** An index written by 5.3.0 or earlier is detected and rebuilt,
+  so you never keep the old routes.
+- Comments or review findings attached to an old route may not re-attach to the new one.
+
 ## 5.3.0
 
 Pairs with `codeatlas-live@9.3.0`. Change reporting now propagates through every layer, and the browser view supports signing in.

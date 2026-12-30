@@ -3,8 +3,8 @@
     "displayName": "CodeAtlas-Live",
     "icon": "icon.png",
     "description": "Continuously builds and updates five linked diagram layers (Microservices, Features, API Sequences, File Dependencies, and Function Flowcharts) for multi-language codebases — with differential rendering, commenting, and source navigation.",
-    "version": "9.3.0",
-    "buildNumber": 158,
+    "version": "9.4.0",
+    "buildNumber": 159,
     "publisher": "codeatlaslive",
     "license": "Apache-2.0",
     "repository": {

@@ -2,9 +2,9 @@
 
 All notable changes to the CodeAtlas extension are documented here.
 
-## [Unreleased]
+## [9.4.0] - 2026-12-30
 
-Planned as 9.4.0, shipping with `@codeatlas/mcp@5.4.0`. CodeAtlas becomes fully local: no account, no sign-in, no
+Ships with `@codeatlas/mcp@5.4.0`. CodeAtlas becomes fully local: no account, no sign-in, no
 calls home. Routes now read as the URLs your server actually answers.
 
 ### What's new
@@ -65,7 +65,7 @@ calls home. Routes now read as the URLs your server actually answers.
 ### Notes for existing users
 
 - **First MCP start after the upgrade re-indexes once.** The extension already re-indexes on every start.
-- **Telemetry is now opt-in.** To keep sending anonymous usage data, set `codeatlas.telemetry.enabled` to `true`.
+- **The `codeatlas.telemetry.enabled` setting is gone,** along with all analytics; there is nothing to turn off.
 - **Routes changed for the frameworks above.** AI-review findings and comments attached to an old route may not
   re-attach to the new one.
 - **The minimum VS Code stays 1.85.**
