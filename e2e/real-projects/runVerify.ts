@@ -52,6 +52,9 @@ export interface VerifyResult {
     fileGraphs: number;
     flowGraphs: number;
     sequenceGraphs: number;
+    /** Sequence graphs of API handlers: `sequenceGraphs` minus the frontend
+     *  screen drill-downs (`sequence:<screen>:<section>:…`). F45. */
+    apiSequenceGraphs: number;
     flowGraphsWithDecision: number;
     flowGraphsWithLoop: number;
     featureClusters: number;
@@ -174,7 +177,7 @@ export interface VerifyResult {
 
 const ZERO: Omit<VerifyResult, 'initialized' | 'durationMs'> = {
     fileCount: 0, apiCount: 0, graphCount: 0, parseFailures: {},
-    fileGraphs: 0, flowGraphs: 0, sequenceGraphs: 0,
+    fileGraphs: 0, flowGraphs: 0, sequenceGraphs: 0, apiSequenceGraphs: 0,
     flowGraphsWithDecision: 0, flowGraphsWithLoop: 0,
     featureClusters: 0, microservices: 0,
     anonymousHandlers: 0, anonymousResolved: 0, anonymousUnresolved: 0,
@@ -246,7 +249,10 @@ export async function runVerifyForRepo(repoPath: string, _spec: RepoSpec): Promi
 
         const working = store.getWorking();
 
-        let fileGraphs = 0, flowGraphs = 0, sequenceGraphs = 0, apiListGraphs = 0;
+        let fileGraphs = 0, flowGraphs = 0, sequenceGraphs = 0, apiSequenceGraphs = 0, apiListGraphs = 0;
+        // Screen drill-down sections (screenContentGraphBuilder) also produce
+        // `sequence:` graphs; they belong to screens, not to API handlers.
+        const SCREEN_SEQUENCE = /:(interactions|data|lifecycle|nav-in|nav-out|visual):/;
         let flowGraphsWithDecision = 0, flowGraphsWithLoop = 0;
         let anonymousHandlers = 0, anonymousResolved = 0;
         let fileGraphsWithEdges = 0, sequenceGraphsWithMessages = 0;
@@ -329,6 +335,7 @@ export async function runVerifyForRepo(repoPath: string, _spec: RepoSpec): Promi
                 }
             } else if (graphId.startsWith('sequence:')) {
                 sequenceGraphs++;
+                if (!SCREEN_SEQUENCE.test(graphId)) apiSequenceGraphs++;
                 const edgeCount = g.edges?.length ?? 0;
                 if (edgeCount > 0) sequenceGraphsWithMessages++;
                 sequenceMessagesTotal += edgeCount;
@@ -544,7 +551,7 @@ export async function runVerifyForRepo(repoPath: string, _spec: RepoSpec): Promi
             apiCount: initStats.apiCount,
             graphCount: initStats.graphCount,
             parseFailures: initStats.parseFailures,
-            fileGraphs, flowGraphs, sequenceGraphs,
+            fileGraphs, flowGraphs, sequenceGraphs, apiSequenceGraphs,
             flowGraphsWithDecision, flowGraphsWithLoop,
             featureClusters, microservices,
             anonymousHandlers, anonymousResolved, anonymousUnresolved,

@@ -76,7 +76,8 @@ const INVARIANTS: Record<string, Invariants> = {
     // route guard added in this round correctly suppresses those.
     'ts-sveltekit':  { hasApis: false, hasFlowGraphs: true, hasSequenceGraphs: false, anonymousFullyResolved: true,  hasFeatureClusters: true },
     'ts-trpc':       { hasApis: true,  hasFlowGraphs: true, hasSequenceGraphs: true, anonymousFullyResolved: true,  hasFeatureClusters: true },
-    'ts-apollo':     { hasApis: true,  hasFlowGraphs: true, hasSequenceGraphs: true, anonymousFullyResolved: false,  hasFeatureClusters: true },
+    // The corpus entry is Apollo Server's library source (packages/server/src), not an app: no routes (F45).
+    'ts-apollo':     { hasApis: false, hasFlowGraphs: true, hasSequenceGraphs: true, anonymousFullyResolved: false,  hasFeatureClusters: true },
     'py-django':     { hasApis: true,  hasFlowGraphs: true, hasSequenceGraphs: true, anonymousFullyResolved: true,  hasFeatureClusters: true },
     'py-fastapi':    { hasApis: true,  hasFlowGraphs: true, hasSequenceGraphs: true, anonymousFullyResolved: true,  hasFeatureClusters: true },
     'py-flask':      { hasApis: true,  hasFlowGraphs: true, hasSequenceGraphs: true, anonymousFullyResolved: true,  hasFeatureClusters: true },
@@ -183,11 +184,13 @@ describe('Real-world invariants', () => {
                 // checked in `verify.test.ts`. Some legitimate gaps below
                 // the upper bound exist (orchestrator skips empty-body
                 // sequence graphs at `seqGraph.nodes.length === 0`).
+                // F45: frontend screen drill-downs are `sequence:` graphs too, but
+                // not API sequences; only API-handler sequences are bounded here.
                 const upperBound = r.routeApiCount - r.dedupedHandlerCollapses;
                 expect(
-                    r.sequenceGraphs,
+                    r.apiSequenceGraphs,
                     `${spec.id}: sequence-graph upper bound violated. ` +
-                    `Got ${r.sequenceGraphs} sequence graphs, but routeApis=${r.routeApiCount} ` +
+                    `Got ${r.apiSequenceGraphs} API sequence graphs, but routeApis=${r.routeApiCount} ` +
                     `with ${r.dedupedHandlerCollapses} dedup collapses caps at ${upperBound}. ` +
                     `Either the sequence builder is double-emitting, or dedup tracking is wrong.`,
                 ).toBeLessThanOrEqual(upperBound);
