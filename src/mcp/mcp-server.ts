@@ -153,7 +153,7 @@ function parseExportOpts(): { outDir: string; token?: string } | null {
 async function runServer() {
     const server = new Server({
         name: 'codeatlas-mcp',
-        version: '0.2.0',
+        version: SERVER_VERSION,
     }, {
         capabilities: {
             resources: {},
