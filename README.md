@@ -43,7 +43,7 @@ Install the extension. CodeAtlas **auto-scans your workspace on launch** and bui
 3. **Click "Open in Browser"** in the welcome panel or run `CodeAtlas: Open in Browser`
 4. Navigate: click any node to drill deeper through all 5 layers
 
-> No account, no sign-in, no server: everything runs on your machine. (From 9.4.0, on Open VSX; `@codeatlas/mcp` 5.4.0 is being published to npm. The VS Code Marketplace still offers 9.3.0, which asks you to sign in to view diagrams in the browser.)
+> No account, no sign-in, no server: everything runs on your machine. (From 9.4.0 on Open VSX and `@codeatlas/mcp` 5.4.1 on npm. The VS Code Marketplace still offers 9.3.0, which asks you to sign in to view diagrams in the browser.)
 
 ### Browser UI
 
