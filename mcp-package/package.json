@@ -59,6 +59,8 @@
   },
   "files": [
     "dist/mcp-server.js",
+    "dist/review-pr-cli.js",
+    "dist/run-review.js",
     "dist/postinstall-hint.js",
     "dist/sql-wasm.wasm",
     "dist/tree-sitter.wasm",
@@ -70,6 +72,9 @@
     "NOTICE",
     "THIRD-PARTY-NOTICES.md"
   ],
+  "dependencies": {
+    "chokidar": "^5.0.0"
+  },
   "engines": {
     "node": ">=18"
   },
