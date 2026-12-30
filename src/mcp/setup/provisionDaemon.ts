@@ -33,7 +33,7 @@ import {
     type DaemonSpec,
 } from './daemonManager';
 import { detectClients, filterActionableClients } from './clientDetectors';
-import { writeClientConfig, type CodeAtlasServerEntry } from './configWriters';
+import { writeClientConfig, resolveTarget, type CodeAtlasServerEntry, type WriterDeps } from './configWriters';
 
 export interface ProvisionResult {
     daemonId: string;
@@ -68,6 +68,8 @@ export interface ProvisionOptions {
      * the caller already filtered.
      */
     writeClientConfigs?: boolean;
+    /** Injected CLI runner for the client writers (tests). */
+    writerDeps?: WriterDeps;
 }
 
 /**
@@ -120,12 +122,15 @@ export async function provisionDaemon(opts: ProvisionOptions): Promise<Provision
         const clients = filterActionableClients(detectClients());
         clientsConfigured = clients.map(c => {
             try {
-                const r = writeClientConfig(c, entry);
+                const r = writeClientConfig(c, entry, opts.writerDeps);
                 return {
                     id: c.id,
                     displayName: c.displayName,
                     status: r.status,
-                    configPath: c.configPath,
+                    // The file actually written: for VS Code that is the
+                    // workspace's .vscode/mcp.json, not the settings file
+                    // used to detect it (F46).
+                    configPath: r.client.configPath,
                     restartHint: c.restartHint,
                 };
             } catch (err: any) {
@@ -133,7 +138,7 @@ export async function provisionDaemon(opts: ProvisionOptions): Promise<Provision
                     id: c.id,
                     displayName: c.displayName,
                     status: `failed: ${err?.message ?? err}`,
-                    configPath: c.configPath,
+                    configPath: resolveTarget(c, workspacePath),
                     restartHint: c.restartHint,
                 };
             }

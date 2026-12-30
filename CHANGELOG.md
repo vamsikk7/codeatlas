@@ -11,7 +11,8 @@ All notable changes to the CodeAtlas extension are documented here.
   is not installed). Codex gets a `[mcp_servers.codeatlas]` table in `~/.codex/config.toml`. VS Code gets the
   repository's `.vscode/mcp.json`. Before, the entries went to `~/.claude/settings.json`, `~/.codex/config.json` and
   `github.copilot.chat.mcpServers` in settings.json, which those clients do not read. Entries left there by earlier
-  versions are ignored by the clients and can be deleted.
+  versions are ignored by the clients and can be deleted. The VS Code file names the repository as
+  `${workspaceFolder}`, so it can be committed; without the `claude` CLI, setup prints the command to run.
 - **The MCP server builds its own index when VS Code is closed.** In a folder the extension has indexed, the server
   used to read the extension's index read-only whenever it had none of its own, even with VS Code closed, so it could
   serve an old index indefinitely. It now borrows that index only while the extension is running.
@@ -40,7 +41,7 @@ calls home. Routes now read as the URLs your server actually answers.
 
   API Testing sends requests to them, and MCP tools find endpoints by them.
 - **Upgrading the MCP server rebuilds an old index by itself.** An index built by an earlier version is detected on
-  start and rebuilt once, so you never keep the old routes.
+  start and rebuilt once, so the server's own index never keeps the old routes.
 - **New setting `codeatlas.openBrowserOnFirstRun`** to stop the browser view opening on first run.
 
 ### Fixed

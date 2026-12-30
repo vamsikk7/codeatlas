@@ -92,6 +92,23 @@ describe('Codex config.toml writer', () => {
         expect(writeClientConfig(c(), { workspace: ws, browser: false }).status).toBe('no-change');
     });
 
+    it('still writes when "codeatlas" only appears inside another server (a path)', () => {
+        fs.mkdirSync(path.dirname(toml()));
+        const other = '[mcp_servers.fs]\ncommand = "npx"\nargs = ["-y", "fs-mcp", "/Users/me/work/codeatlas/repo"]\n';
+        fs.writeFileSync(toml(), other);
+        const r = writeClientConfig(client('codex', 'codex-toml', toml()), { workspace: ws, browser: false });
+        expect(r.status).toBe('updated');
+        const out = fs.readFileSync(toml(), 'utf-8');
+        expect(out.startsWith(other)).toBe(true);
+        expect(out).toContain('[mcp_servers.codeatlas]');
+    });
+
+    it('refuses a top-level dotted codeatlas key too', () => {
+        fs.mkdirSync(path.dirname(toml()));
+        fs.writeFileSync(toml(), 'mcp_servers.codeatlas.command = "npx"\n');
+        expect(() => writeClientConfig(client('codex', 'codex-toml', toml()), { workspace: ws })).toThrow(/codex mcp add/);
+    });
+
     it('refuses to edit a codeatlas entry written in another TOML form', () => {
         fs.mkdirSync(path.dirname(toml()));
         fs.writeFileSync(toml(), '[mcp_servers]\ncodeatlas = { command = "npx", args = [] }\n');
@@ -108,8 +125,9 @@ describe('VS Code workspace mcp.json writer', () => {
         const r = writeClientConfig(vsc(), { workspace: ws, browser: false });
         expect(r.status).toBe('created');
         expect(r.client.configPath).toBe(target());
+        // The file lives in the repo and may be committed: no machine path in it.
         expect(JSON.parse(fs.readFileSync(target(), 'utf-8'))).toEqual({
-            servers: { codeatlas: { command: 'npx', args: ['@codeatlas/mcp', ws] } },
+            servers: { codeatlas: { command: 'npx', args: ['@codeatlas/mcp', '${workspaceFolder}'] } },
         });
     });
 
@@ -128,7 +146,7 @@ describe('VS Code workspace mcp.json writer', () => {
         expect(r.status).toBe('updated');
         const out = JSON.parse(fs.readFileSync(target(), 'utf-8'));
         expect(out.servers.other).toEqual({ command: 'x' });
-        expect(out.servers.codeatlas.args).toEqual(['@codeatlas/mcp', ws]);
+        expect(out.servers.codeatlas.args).toEqual(['@codeatlas/mcp', '${workspaceFolder}']);
         expect(out.inputs).toEqual([]);
     });
 });
@@ -152,12 +170,11 @@ describe('Claude Code writer (claude mcp add)', () => {
         expect(() => writeClientConfig(cc(), { workspace: ws }, { runCli: run })).toThrow(/claude mcp add codeatlas/);
     });
 
-    it('writes the project .mcp.json when the claude CLI is not installed', () => {
-        const run: CliRunner = () => ({ status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }) });
-        const r = writeClientConfig(cc(), { workspace: ws, browser: false }, { runCli: run });
-        expect(r.client.configPath).toBe(path.join(ws, '.mcp.json'));
-        expect(JSON.parse(fs.readFileSync(path.join(ws, '.mcp.json'), 'utf-8'))).toEqual({
-            mcpServers: { codeatlas: { command: 'npx', args: ['@codeatlas/mcp', ws] } },
-        });
+    it('writes nothing and gives the command when the claude CLI cannot run', () => {
+        for (const code of ['ENOENT', 'EINVAL']) {
+            const run: CliRunner = () => ({ status: null, stdout: '', stderr: '', error: Object.assign(new Error(`spawn claude ${code}`), { code }) });
+            expect(() => writeClientConfig(cc(), { workspace: ws, browser: false }, { runCli: run })).toThrow(/run: claude mcp add codeatlas -- npx @codeatlas\/mcp/);
+        }
+        expect(fs.readdirSync(ws)).toEqual([]);
     });
 });

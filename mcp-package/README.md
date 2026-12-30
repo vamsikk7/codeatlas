@@ -72,8 +72,8 @@ Each install is bound to ONE workspace. Global installs (`npm i -g`) are blocked
 |---|:---:|---|
 | **Claude Desktop** | ✅ | `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) / `%APPDATA%\Claude\` (Windows) / `~/.config/Claude/` (Linux) |
 | **Cursor** | ✅ | `~/.cursor/mcp.json` |
-| **Claude Code CLI** | ✅ | Added with `claude mcp add -s local` inside your repo, so it belongs to that project. Without the `claude` CLI: the repo's `.mcp.json`. |
-| **VS Code Copilot Chat** | ✅ | The repo's `.vscode/mcp.json` (top-level `servers`). |
+| **Claude Code CLI** | ✅ | Added with `claude mcp add -s local` inside your repo, so it belongs to that project. Without the `claude` CLI, setup prints that command instead of writing a file. |
+| **VS Code Copilot Chat** | ✅ | The repo's `.vscode/mcp.json` (top-level `servers`), naming the repo as `${workspaceFolder}` so the file can be committed. |
 | **Continue** | ⚠️ unverified | `~/.continue/config.json`; newer Continue versions read YAML config. |
 | **Gemini CLI** | ✅ | `~/.gemini/settings.json` |
 | **Codex CLI** | ✅ | `~/.codex/config.toml` (`[mcp_servers.codeatlas]`). Codex keeps one global entry: the repo you last ran setup in. |
@@ -134,7 +134,7 @@ If the postinstall hook was suppressed (`npm install --ignore-scripts`, `CI=1`, 
   "servers": {
     "codeatlas": {
       "command": "npx",
-      "args": ["@codeatlas/mcp", "/absolute/path/to/your/repo"]
+      "args": ["@codeatlas/mcp", "${workspaceFolder}"]
     }
   }
 }

@@ -144,7 +144,14 @@ export function writeClientConfig(
         case 'codex-toml':
             return writeCodexToml(client, effective);
         case 'vscode-mcp-json':
-            return writeJsoncServers(retarget(client, resolveTarget(client, entry.workspace)), effective, 'servers');
+            // The file lives in the workspace (and may be committed), so it names
+            // the workspace as `${workspaceFolder}`, which VS Code expands in args,
+            // instead of this machine's absolute path.
+            return writeJsoncServers(
+                retarget(client, resolveTarget(client, entry.workspace)),
+                { ...effective, args: effective.args.map((a) => (a === path.resolve(entry.workspace) ? '${workspaceFolder}' : a)) },
+                'servers',
+            );
         case 'claude-cli':
             return writeClaudeCli(client, effective, path.resolve(entry.workspace), deps.runCli ?? defaultRunCli);
     }
@@ -154,14 +161,16 @@ export function writeClientConfig(
  * Claude Code owns `~/.claude.json` and rewrites it while it runs, so the
  * entry goes through its own CLI: `claude mcp remove` (ignored when absent),
  * then `claude mcp add -s local`, both run inside the workspace so the entry
- * belongs to that project. Without the CLI, the project's `.mcp.json` (which
- * Claude Code reads after a one-time approval) gets the entry instead.
+ * belongs to that project. When the CLI cannot be run (not installed, or a
+ * spawn error of any kind), nothing is written: a project `.mcp.json` would
+ * put this machine's path into the repository. The error carries the one
+ * command to run instead.
  */
 function writeClaudeCli(client: DetectedClient, effective: PersistedEntry, workspace: string, run: CliRunner): WriteResult {
     const manual = `claude mcp add codeatlas -- ${[effective.command, ...effective.args].map(shellQuote).join(' ')}`;
     const removed = run('claude', ['mcp', 'remove', '-s', 'local', ENTRY_KEY], workspace);
-    if (removed.error && removed.error.code === 'ENOENT') {
-        return writeMcpServersJson(retarget(client, path.join(workspace, '.mcp.json')), effective);
+    if (removed.error) {
+        throw new Error(`the claude CLI could not be run (${removed.error.code ?? removed.error.message}). In ${workspace}, run: ${manual}`);
     }
     const added = run('claude', ['mcp', 'add', '-s', 'local', ENTRY_KEY, '--', effective.command, ...effective.args], workspace);
     if (added.error || added.status !== 0) {
@@ -169,6 +178,24 @@ function writeClaudeCli(client: DetectedClient, effective: PersistedEntry, works
         throw new Error(`claude mcp add failed${why ? ` (${why})` : ''}. Run it yourself in ${workspace}: ${manual}`);
     }
     return { client, status: 'updated', effectiveEntry: effective };
+}
+
+/**
+ * True when `config.toml` already defines the `codeatlas` server in a form
+ * other than its own `[mcp_servers.codeatlas]` table: a key inside the
+ * `[mcp_servers]` table, a top-level dotted key, or an inline table. Mentions
+ * of "codeatlas" elsewhere (a path in another server's args) do not count.
+ */
+function definesCodeatlasOtherwise(lines: string[]): boolean {
+    let table = '';
+    for (const line of lines) {
+        const h = line.match(/^\s*\[\s*([^\]]+?)\s*\]\s*(#.*)?$/);
+        if (h) { table = h[1].replace(/\s+/g, ''); continue; }
+        if (table === 'mcp_servers' && /^\s*"?codeatlas"?\s*[.=]/.test(line)) return true;
+        if (table === '' && /^\s*mcp_servers\s*\.\s*"?codeatlas"?\s*[.=]/.test(line)) return true;
+        if (table === '' && /^\s*mcp_servers\s*=\s*\{.*\bcodeatlas\s*=/.test(line)) return true;
+    }
+    return false;
 }
 
 function shellQuote(s: string): string {
@@ -191,7 +218,7 @@ function writeCodexToml(client: DetectedClient, effective: PersistedEntry): Writ
     const lines = raw.length > 0 ? raw.split('\n') : [];
     const header = /^\s*\[\s*mcp_servers\s*\.\s*"?codeatlas"?\s*\]\s*(#.*)?$/;
     const start = lines.findIndex((l) => header.test(l));
-    if (start === -1 && /codeatlas/.test(raw) && /mcp_servers/.test(raw)) {
+    if (start === -1 && definesCodeatlasOtherwise(lines)) {
         throw new Error(`${client.configPath} already defines codeatlas in a form setup does not edit. Run: codex mcp add codeatlas -- ${[effective.command, ...effective.args].map(shellQuote).join(' ')}`);
     }
 

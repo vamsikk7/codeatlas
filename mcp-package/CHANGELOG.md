@@ -7,13 +7,15 @@ Pairs with `codeatlas-live@9.4.0` (the extension is unchanged). Fixes the two kn
 ### Fixed
 
 - **`setup` configures Claude Code, Codex CLI and VS Code where they read it.** Claude Code: its own
-  `claude mcp add -s local`, run in your repository (a project `.mcp.json` without the `claude` CLI). Codex CLI:
-  `[mcp_servers.codeatlas]` in `~/.codex/config.toml`. VS Code: the repository's `.vscode/mcp.json`. Before, the
-  entries went to files those clients do not read (`~/.claude/settings.json`, `~/.codex/config.json`,
-  `github.copilot.chat.mcpServers`); old entries there are ignored and can be deleted.
+  `claude mcp add -s local`, run in your repository (without the `claude` CLI, setup prints that command). Codex
+  CLI: `[mcp_servers.codeatlas]` in `~/.codex/config.toml`. VS Code: the repository's `.vscode/mcp.json`, which
+  names the repository as `${workspaceFolder}` so it can be committed. Before, the entries went to files those
+  clients do not read (`~/.claude/settings.json`, `~/.codex/config.json`, `github.copilot.chat.mcpServers`); old
+  entries there are ignored and can be deleted. The same applies to the automatic setup on `npm install`.
 - **The server builds its own index when VS Code is closed.** In a folder the extension has indexed it used to read
   the extension's index read-only whenever it had none of its own, even with VS Code closed, and could serve an old
-  index indefinitely. It now borrows that index only while the extension is running.
+  index indefinitely. It now borrows that index only while the extension is running (a running extension keeps its
+  index current; with the Marketplace's 9.3.0 open, that index is 9.3.0's).
 
 ## 5.4.0 - 2026-12-30
 
@@ -61,7 +63,8 @@ npx -y @codeatlas/mcp@latest /path/to/repo --browser  # plus the diagrams in you
 ### Notes for existing users
 
 - **The first start after upgrading re-indexes once.** An index written by 5.3.0 or earlier is detected and rebuilt,
-  so you never keep the old routes.
+  so you never keep the old routes in the server's own index. (An index borrowed from a running VS Code extension is
+  served as that extension keeps it.)
 - Comments or review findings attached to an old route may not re-attach to the new one.
 
 ### Known issues (fixes planned for 5.4.1)
