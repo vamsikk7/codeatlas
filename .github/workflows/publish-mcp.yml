@@ -28,8 +28,10 @@ jobs:
         working-directory: webview-ui
         run: npm ci
 
+      # Judged by exit code, like ci.yml. The old `grep "error TS" … || true`
+      # passed even when tsc never ran.
       - name: TypeScript type-check
-        run: npm run lint 2>&1 | grep -v "@babel/traverse" | grep "error TS" && exit 1 || true
+        run: npm run lint
 
       - name: Run mcp standalone tests
         run: npm run test:standalone
