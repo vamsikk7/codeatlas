@@ -22,6 +22,11 @@ npx -y @codeatlas/mcp@latest /path/to/repo --browser  # plus the diagrams in you
 
 ### Fixed
 
+- **`--browser` works from an npm install.** The package now depends on `chokidar`, which the browser view's file
+  watcher loads; before, `npx @codeatlas/mcp <repo> --browser` served the page but failed to start with "Cannot find
+  package 'chokidar'" (5.3.0 and earlier).
+- **`review-pr` and the `run_review` tool work.** Their bundles were missing from the package.
+- **MCP clients see the real server version** in `initialize` (it said 0.2.0).
 - **Multi-repo workspaces.** In a folder of several projects each repo is indexed on its own and answers tools called
   with its `repoId`; before, the first repo held everything. `get_workspace_status` reports workspace totals and lists
   each repo with its own counts; pass `repoId` to scope it.

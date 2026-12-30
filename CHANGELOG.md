@@ -58,6 +58,10 @@ calls home. Routes now read as the URLs your server actually answers.
   listens. On Node 18 (older VS Code builds, `@codeatlas/mcp` on Node 18), `localhost` resolved to `::1` and the
   connection was refused. If you set `codeatlas.llmEndpoint` to `http://localhost:11434/…` yourself, use
   `127.0.0.1` there too.
+- **`npx @codeatlas/mcp <repo> --browser` works.** The npm package now installs `chokidar`, which the browser
+  view's file watcher needs; before, browser mode failed to start after an npm install. The `review-pr` command
+  and the `run_review` tool now ship in the npm package too, and the server reports its real version to MCP
+  clients (it said 0.2.0).
 - **The MCP server picks up file changes made in its first moments.**
 - **The "Ready" message counts the entry points actually stored.**
 - **Dependency updates** for security advisories in bundled packages.
