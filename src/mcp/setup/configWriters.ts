@@ -10,10 +10,12 @@
  *   - **Backed up** — first time we modify a pre-existing file we copy
  *     it to `<file>.codeatlas-backup-<ISO>.json`. Subsequent runs don't
  *     re-backup (we'd accumulate noise).
- *   - **Comment-preserving for VS Code** — VS Code's settings.json uses
- *     JSON-with-comments. We never reformat or strip comments; we
- *     parse with `jsonc-parser`-style tolerance and edit only the
- *     relevant key.
+ *   - **Comment-tolerant for VS Code** — `.vscode/mcp.json` may hold
+ *     comments. We parse it tolerantly and rewrite it without them, after
+ *     backing up the original.
+ *   - **The client's own format** (F46) — Codex gets a TOML table, VS Code
+ *     a workspace `.vscode/mcp.json`, and Claude Code its own
+ *     `claude mcp add`; see `ConfigFormat`.
  *   - **Empty-file friendly** — if the config doesn't exist, we create
  *     the parent directory and a fresh JSON skeleton.
  *
@@ -23,7 +25,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { ConfigFormat, DetectedClient } from './clientDetectors';
+import { spawnSync } from 'child_process';
+import type { DetectedClient } from './clientDetectors';
 
 /** The CodeAtlas server entry we install into each client's mcpServers map. */
 export interface CodeAtlasServerEntry {
@@ -63,7 +66,51 @@ export interface PersistedEntry {
 }
 
 const ENTRY_KEY = 'codeatlas';
-const VSCODE_MCP_PARENT_KEY = 'github.copilot.chat.mcpServers';
+
+/** Runs a client's CLI (`claude mcp …`). Injected in tests. */
+export type CliRunner = (cmd: string, args: string[], cwd: string) => {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+    error?: NodeJS.ErrnoException;
+};
+
+export interface WriterDeps {
+    runCli?: CliRunner;
+}
+
+const defaultRunCli: CliRunner = (cmd, args, cwd) => {
+    // Windows installs `claude` as an .exe or a .cmd shim; spawnSync needs the
+    // real file name without a shell.
+    const candidates = process.platform === 'win32' ? [`${cmd}.exe`, `${cmd}.cmd`, cmd] : [cmd];
+    let last: ReturnType<CliRunner> = { status: null, stdout: '', stderr: '' };
+    for (const c of candidates) {
+        const r = spawnSync(c, args, { cwd, encoding: 'utf-8', timeout: 60_000 });
+        last = { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', error: r.error as NodeJS.ErrnoException | undefined };
+        if (!(last.error && last.error.code === 'ENOENT')) return last;
+    }
+    return last;
+};
+
+/**
+ * Where the entry for `client` lands for this workspace. Workspace-scoped
+ * formats resolve inside the workspace; the rest use the client's own file.
+ */
+export function resolveTarget(client: DetectedClient, workspace: string): string {
+    if (client.format === 'vscode-mcp-json') return path.join(path.resolve(workspace), '.vscode', 'mcp.json');
+    return client.configPath;
+}
+
+/** A copy of `client` pointed at another file (workspace-scoped targets, fallbacks). */
+function retarget(client: DetectedClient, configPath: string): DetectedClient {
+    return {
+        ...client,
+        configPath,
+        configDir: path.dirname(configPath),
+        configFileExists: fs.existsSync(configPath),
+        configDirExists: fs.existsSync(path.dirname(configPath)),
+    };
+}
 
 /**
  * Build the persisted entry from user options. Workspace path is
@@ -88,12 +135,87 @@ export function buildEntry(entry: CodeAtlasServerEntry): PersistedEntry {
 export function writeClientConfig(
     client: DetectedClient,
     entry: CodeAtlasServerEntry,
+    deps: WriterDeps = {},
 ): WriteResult {
     const effective = buildEntry(entry);
-    if (client.format === 'mcp-servers-json') {
-        return writeMcpServersJson(client, effective);
+    switch (client.format) {
+        case 'mcp-servers-json':
+            return writeMcpServersJson(client, effective);
+        case 'codex-toml':
+            return writeCodexToml(client, effective);
+        case 'vscode-mcp-json':
+            return writeJsoncServers(retarget(client, resolveTarget(client, entry.workspace)), effective, 'servers');
+        case 'claude-cli':
+            return writeClaudeCli(client, effective, path.resolve(entry.workspace), deps.runCli ?? defaultRunCli);
     }
-    return writeVscodeSettings(client, effective);
+}
+
+/**
+ * Claude Code owns `~/.claude.json` and rewrites it while it runs, so the
+ * entry goes through its own CLI: `claude mcp remove` (ignored when absent),
+ * then `claude mcp add -s local`, both run inside the workspace so the entry
+ * belongs to that project. Without the CLI, the project's `.mcp.json` (which
+ * Claude Code reads after a one-time approval) gets the entry instead.
+ */
+function writeClaudeCli(client: DetectedClient, effective: PersistedEntry, workspace: string, run: CliRunner): WriteResult {
+    const manual = `claude mcp add codeatlas -- ${[effective.command, ...effective.args].map(shellQuote).join(' ')}`;
+    const removed = run('claude', ['mcp', 'remove', '-s', 'local', ENTRY_KEY], workspace);
+    if (removed.error && removed.error.code === 'ENOENT') {
+        return writeMcpServersJson(retarget(client, path.join(workspace, '.mcp.json')), effective);
+    }
+    const added = run('claude', ['mcp', 'add', '-s', 'local', ENTRY_KEY, '--', effective.command, ...effective.args], workspace);
+    if (added.error || added.status !== 0) {
+        const why = (added.error?.message ?? added.stderr ?? '').trim().split('\n')[0];
+        throw new Error(`claude mcp add failed${why ? ` (${why})` : ''}. Run it yourself in ${workspace}: ${manual}`);
+    }
+    return { client, status: 'updated', effectiveEntry: effective };
+}
+
+function shellQuote(s: string): string {
+    return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * Codex reads `[mcp_servers.<name>]` tables from `config.toml`. We replace our
+ * own table (header to the next table header) or append one, in the exact
+ * form `codex mcp add` writes, and leave every other line as it was. A
+ * `codeatlas` entry written in another TOML form (inline table, dotted keys)
+ * is not edited, because a second definition would make the file invalid.
+ */
+function writeCodexToml(client: DetectedClient, effective: PersistedEntry): WriteResult {
+    ensureDir(path.dirname(client.configPath));
+    let raw = '';
+    try { raw = fs.readFileSync(client.configPath, 'utf-8'); } catch { raw = ''; }
+    const block = `[mcp_servers.${ENTRY_KEY}]\ncommand = ${JSON.stringify(effective.command)}\nargs = [${effective.args.map((a) => JSON.stringify(a)).join(', ')}]\n`;
+
+    const lines = raw.length > 0 ? raw.split('\n') : [];
+    const header = /^\s*\[\s*mcp_servers\s*\.\s*"?codeatlas"?\s*\]\s*(#.*)?$/;
+    const start = lines.findIndex((l) => header.test(l));
+    if (start === -1 && /codeatlas/.test(raw) && /mcp_servers/.test(raw)) {
+        throw new Error(`${client.configPath} already defines codeatlas in a form setup does not edit. Run: codex mcp add codeatlas -- ${[effective.command, ...effective.args].map(shellQuote).join(' ')}`);
+    }
+
+    let out: string;
+    let status: WriteStatus;
+    if (start === -1) {
+        const base = raw.length === 0 ? '' : raw.endsWith('\n') ? raw : raw + '\n';
+        out = base.length === 0 ? block : `${base}${base.endsWith('\n\n') ? '' : '\n'}${block}`;
+        status = raw.length === 0 ? 'created' : 'updated';
+    } else {
+        let end = lines.length;
+        for (let i = start + 1; i < lines.length; i++) {
+            if (/^\s*\[/.test(lines[i])) { end = i; break; }
+        }
+        const current = lines.slice(start, end).join('\n').trim();
+        if (current === block.trim()) return { client, status: 'no-change', effectiveEntry: effective };
+        const tail = lines.slice(end);
+        const rebuilt = [...lines.slice(0, start), ...block.trimEnd().split('\n'), ...(tail.length > 0 ? ['', ...tail] : [''])];
+        out = rebuilt.join('\n');
+        status = 'updated';
+    }
+    const backupPath = raw.length > 0 ? backupFile(client.configPath, raw) : undefined;
+    atomicWrite(client.configPath, out);
+    return { client, status, backupPath, effectiveEntry: effective };
 }
 
 /**
@@ -176,17 +298,13 @@ function writeMcpServersJson(client: DetectedClient, effective: PersistedEntry):
 }
 
 /**
- * VS Code's settings.json is JSON-with-comments. We don't pull in
- * `jsonc-parser` (avoid a runtime dep); instead we use a permissive
- * regex pre-pass that strips line comments + trailing commas so
- * `JSON.parse` succeeds, then we re-serialise without preserving
- * the comments. We back up unconditionally so the user can restore
- * comments if they cared about them.
- *
- * This is a known limitation of the MVP — pulling in `jsonc-parser`
- * for byte-for-byte preservation can ship in a follow-up.
+ * VS Code's `.vscode/mcp.json` is JSON-with-comments with the servers under
+ * `parentKey` (`servers`). We don't pull in `jsonc-parser` (avoid a runtime
+ * dep); a permissive pre-pass strips comments and trailing commas so
+ * `JSON.parse` succeeds, and we re-serialise without the comments after
+ * backing up the original.
  */
-function writeVscodeSettings(client: DetectedClient, effective: PersistedEntry): WriteResult {
+function writeJsoncServers(client: DetectedClient, effective: PersistedEntry, parentKey: string): WriteResult {
     ensureDir(client.configDir);
     let raw = '';
     if (client.configFileExists) {
@@ -213,7 +331,7 @@ function writeVscodeSettings(client: DetectedClient, effective: PersistedEntry):
     }
 
     const servers: Record<string, unknown> = ((): Record<string, unknown> => {
-        const existing = parsed[VSCODE_MCP_PARENT_KEY];
+        const existing = parsed[parentKey];
         if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
             return existing as Record<string, unknown>;
         }
@@ -241,7 +359,7 @@ function writeVscodeSettings(client: DetectedClient, effective: PersistedEntry):
     }
 
     servers[ENTRY_KEY] = effective;
-    parsed[VSCODE_MCP_PARENT_KEY] = servers;
+    parsed[parentKey] = servers;
 
     const out = JSON.stringify(parsed, null, 4) + '\n';
     atomicWrite(client.configPath, out);

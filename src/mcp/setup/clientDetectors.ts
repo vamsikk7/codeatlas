@@ -22,6 +22,7 @@ import {
     claudeDesktopConfigPath,
     cursorConfigPath,
     claudeCodeConfigPath,
+    claudeCodeDir,
     codexConfigPath,
     vscodeUserSettingsPath,
     continueConfigPath,
@@ -38,15 +39,18 @@ export type ClientId =
     | 'gemini';
 
 /**
- * Where the MCP servers block lives inside the config file.
+ * How the CodeAtlas entry reaches the client (F46, checked against each
+ * client's own CLI on 2026-12-30):
  *
- *   - `mcp-servers-json`  → JSON file with `mcpServers: { <name>: {…} }` at top level.
- *     Used by Claude Desktop, Cursor, Claude Code (settings.json), Codex CLI, Continue.
- *   - `vscode-settings`   → JSON-with-comments file with the MCP block nested under a
- *     namespaced key (`github.copilot.chat.mcpServers`). Used by VS Code Copilot
- *     Chat. Slightly different writer because we have to preserve comments.
+ *   - `mcp-servers-json` → JSON file with `mcpServers: { <name>: {…} }` at top
+ *     level. Claude Desktop, Cursor, Gemini CLI, Continue, and `--client-config`.
+ *   - `codex-toml`       → `[mcp_servers.<name>]` table in Codex's `config.toml`.
+ *   - `vscode-mcp-json`  → the workspace's `.vscode/mcp.json`, top-level `servers`.
+ *   - `claude-cli`       → `claude mcp add -s local`, run inside the workspace
+ *     (Claude Code owns `~/.claude.json`); the project's `.mcp.json` when the
+ *     `claude` CLI is not installed.
  */
-export type ConfigFormat = 'mcp-servers-json' | 'vscode-settings';
+export type ConfigFormat = 'mcp-servers-json' | 'codex-toml' | 'vscode-mcp-json' | 'claude-cli';
 
 export interface DetectedClient {
     id: ClientId;
@@ -68,6 +72,8 @@ interface ClientSpec {
     id: ClientId;
     displayName: string;
     resolvePath: () => string;
+    /** Directory whose presence means the client is installed, when not the config file's own. */
+    detectDir?: () => string;
     format: ConfigFormat;
     restartHint: string;
 }
@@ -91,22 +97,23 @@ const CLIENT_SPECS: ClientSpec[] = [
         id: 'claude-code',
         displayName: 'Claude Code CLI',
         resolvePath: claudeCodeConfigPath,
-        format: 'mcp-servers-json',
-        restartHint: 'Run `claude /mcp restart` or start a new Claude Code session.',
+        detectDir: claudeCodeDir,
+        format: 'claude-cli',
+        restartHint: 'Start a new Claude Code session in this repository (`/mcp` lists its servers).',
     },
     {
         id: 'codex',
         displayName: 'Codex CLI',
         resolvePath: codexConfigPath,
-        format: 'mcp-servers-json',
+        format: 'codex-toml',
         restartHint: 'Start a new `codex` session — MCP servers are spawned per-session.',
     },
     {
         id: 'vscode-copilot',
         displayName: 'VS Code Copilot Chat',
         resolvePath: vscodeUserSettingsPath,
-        format: 'vscode-settings',
-        restartHint: 'Reload VS Code window: Cmd/Ctrl+Shift+P → "Developer: Reload Window".',
+        format: 'vscode-mcp-json',
+        restartHint: 'Open this repository in VS Code; `.vscode/mcp.json` lists CodeAtlas (start it from there or from Chat).',
     },
     {
         id: 'continue',
@@ -132,7 +139,7 @@ const CLIENT_SPECS: ClientSpec[] = [
 export function detectClients(): DetectedClient[] {
     return CLIENT_SPECS.map(spec => {
         const configPath = spec.resolvePath();
-        const configDir = path.dirname(configPath);
+        const configDir = spec.detectDir ? spec.detectDir() : path.dirname(configPath);
         return {
             id: spec.id,
             displayName: spec.displayName,

@@ -82,23 +82,23 @@ describe('platformPaths — Cursor (uniform across OSes)', () => {
 });
 
 describe('platformPaths — Claude Code CLI', () => {
-    it('always under ~/.claude/settings.json', async () => {
+    it('always ~/.claude.json (where claude mcp add writes), never settings.json', async () => {
         for (const p of ['darwin', 'win32', 'linux'] as const) {
             setPlatform(p);
             vi.resetModules();
             const { claudeCodeConfigPath } = await import('../platformPaths');
-            expect(claudeCodeConfigPath()).toMatch(/\.claude[\/\\]settings\.json$/);
+            expect(claudeCodeConfigPath()).toMatch(/[\/\\]\.claude\.json$/);
         }
     });
 });
 
 describe('platformPaths — Codex CLI', () => {
-    it('always under ~/.codex/config.json', async () => {
+    it('always under ~/.codex/config.toml', async () => {
         for (const p of ['darwin', 'win32', 'linux'] as const) {
             setPlatform(p);
             vi.resetModules();
             const { codexConfigPath } = await import('../platformPaths');
-            expect(codexConfigPath()).toMatch(/\.codex[\/\\]config\.json$/);
+            expect(codexConfigPath()).toMatch(/\.codex[\/\\]config\.toml$/);
         }
     });
 });

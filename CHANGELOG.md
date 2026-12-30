@@ -2,6 +2,17 @@
 
 All notable changes to the CodeAtlas extension are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- **`npx @codeatlas/mcp setup` configures Claude Code, Codex CLI and VS Code where they read it.** Claude Code gets
+  its entry through its own `claude mcp add`, for this repository only (a project `.mcp.json` when the `claude` CLI
+  is not installed). Codex gets a `[mcp_servers.codeatlas]` table in `~/.codex/config.toml`. VS Code gets the
+  repository's `.vscode/mcp.json`. Before, the entries went to `~/.claude/settings.json`, `~/.codex/config.json` and
+  `github.copilot.chat.mcpServers` in settings.json, which those clients do not read. Entries left there by earlier
+  versions are ignored by the clients and can be deleted.
+
 ## [9.4.0] - 2026-12-30
 
 Ships with `@codeatlas/mcp@5.4.0`. CodeAtlas becomes fully local: no account, no sign-in, no

@@ -72,11 +72,11 @@ Each install is bound to ONE workspace. Global installs (`npm i -g`) are blocked
 |---|:---:|---|
 | **Claude Desktop** | ✅ | `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) / `%APPDATA%\Claude\` (Windows) / `~/.config/Claude/` (Linux) |
 | **Cursor** | ✅ | `~/.cursor/mcp.json` |
-| **Claude Code CLI** | ✅ | `~/.claude/settings.json` |
-| **VS Code Copilot Chat** | ✅ | User settings: `github.copilot.chat.mcpServers` |
-| **Continue** | ✅ | `~/.continue/config.json` |
+| **Claude Code CLI** | ✅ | Added with `claude mcp add -s local` inside your repo, so it belongs to that project. Without the `claude` CLI: the repo's `.mcp.json`. |
+| **VS Code Copilot Chat** | ✅ | The repo's `.vscode/mcp.json` (top-level `servers`). |
+| **Continue** | ⚠️ unverified | `~/.continue/config.json`; newer Continue versions read YAML config. |
 | **Gemini CLI** | ✅ | `~/.gemini/settings.json` |
-| **Codex CLI** | ⚠️ best-effort | We write `~/.codex/config.json`. Some Codex versions use `~/.codex/config.toml` instead — if your session doesn't pick it up, manually add the equivalent TOML block (see "Manual setup" below). |
+| **Codex CLI** | ✅ | `~/.codex/config.toml` (`[mcp_servers.codeatlas]`). Codex keeps one global entry: the repo you last ran setup in. |
 | **Antigravity** | ❌ not yet | Use `--client-config <path>` (see below) to point at its config file. |
 | **Anything else** | ❌ not yet | Same — `--client-config <path>` works for any MCP-shaped JSON. |
 
@@ -116,7 +116,7 @@ Daemon logs land in `~/.config/codeatlas/logs/<id>.log` (stdout) and `.err.log` 
 
 If the postinstall hook was suppressed (`npm install --ignore-scripts`, `CI=1`, or `CODEATLAS_NO_POSTINSTALL=1`), or your MCP client lives in a non-standard location, configure manually:
 
-### Generic `mcpServers` JSON (Cursor, Claude Code, Codex JSON variant, Gemini, Continue, Claude Desktop)
+### Generic `mcpServers` JSON (Cursor, Gemini CLI, Claude Desktop, Continue, a project `.mcp.json` for Claude Code)
 ```json
 {
   "mcpServers": {
@@ -128,10 +128,10 @@ If the postinstall hook was suppressed (`npm install --ignore-scripts`, `CI=1`, 
 }
 ```
 
-### VS Code Copilot Chat — user `settings.json`
-```jsonc
+### VS Code Copilot Chat — `<repo>/.vscode/mcp.json`
+```json
 {
-  "github.copilot.chat.mcpServers": {
+  "servers": {
     "codeatlas": {
       "command": "npx",
       "args": ["@codeatlas/mcp", "/absolute/path/to/your/repo"]
@@ -140,7 +140,12 @@ If the postinstall hook was suppressed (`npm install --ignore-scripts`, `CI=1`, 
 }
 ```
 
-### Codex CLI (TOML variant) — `~/.codex/config.toml`
+### Claude Code — one command in your repo
+```bash
+claude mcp add codeatlas -- npx -y @codeatlas/mcp "$(pwd)"
+```
+
+### Codex CLI — `~/.codex/config.toml` (or `codex mcp add codeatlas -- npx -y @codeatlas/mcp "$(pwd)"`)
 ```toml
 [mcp_servers.codeatlas]
 command = "npx"

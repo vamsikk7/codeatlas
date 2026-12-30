@@ -73,29 +73,37 @@ export function cursorConfigPath(): string {
 }
 
 /**
- * Claude Code (Anthropic's CLI / VS Code companion) — `~/.claude/settings.json`
- * on every OS. The `mcpServers` block lives inside that JSON.
+ * Claude Code — MCP servers live in `~/.claude.json` (per project, or under a
+ * top-level `mcpServers` for user scope) and in a project's `.mcp.json`; never
+ * in `~/.claude/settings.json` (F46). `setup` adds the entry with Claude Code's
+ * own `claude mcp add`, which owns that file; this path is for display and
+ * `doctor`.
  */
 export function claudeCodeConfigPath(): string {
-    return path.join(os.homedir(), '.claude', 'settings.json');
+    return path.join(os.homedir(), '.claude.json');
+}
+
+/** Claude Code's settings directory; its presence means Claude Code is installed. */
+export function claudeCodeDir(): string {
+    return path.join(os.homedir(), '.claude');
 }
 
 /**
- * Codex CLI (OpenAI) — `~/.codex/config.json`. The `mcpServers` block
- * lives at the top level (similar to Cursor's mcp.json shape).
+ * Codex CLI (OpenAI) — `config.toml` in `$CODEX_HOME` (default `~/.codex`),
+ * with one `[mcp_servers.<name>]` table per server. Codex does not read a
+ * `config.json` (F46).
  */
 export function codexConfigPath(): string {
-    return path.join(os.homedir(), '.codex', 'config.json');
+    const home = process.env.CODEX_HOME && process.env.CODEX_HOME.length > 0
+        ? process.env.CODEX_HOME
+        : path.join(os.homedir(), '.codex');
+    return path.join(home, 'config.toml');
 }
 
 /**
- * VS Code Copilot Chat (GitHub) — MCP servers configured in the user
- * settings.json under `github.copilot.chat.mcpServers` per VS Code's
- * MCP plugin convention.
- *
- * Note: VS Code also supports per-workspace `.vscode/mcp.json` —
- * `setup` writes user settings (workspace-agnostic). Users who want
- * per-workspace overrides can do that manually.
+ * VS Code's user settings.json. Its presence means VS Code is installed.
+ * MCP servers do not live here any more: `setup` writes the workspace's
+ * `.vscode/mcp.json` (top-level `servers`), one entry per repository (F46).
  */
 export function vscodeUserSettingsPath(): string {
     const p = currentPlatform();

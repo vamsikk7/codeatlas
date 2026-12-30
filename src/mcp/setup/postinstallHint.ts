@@ -137,15 +137,11 @@ function printSuccessBanner(workspacePath: string, r: ProvisionResult, isUpdate:
     const hints = uniqHints(configured);
     for (const h of hints) w(`    • ${h}\n`);
 
-    // Best-effort Codex tip — only surface when Codex was actually
-    // configured this run. Recent Codex versions use TOML config; our
-    // writer always emits JSON, so flag the recovery path.
+    // Codex keeps one global entry (F46): say which repo it points at now.
     if (configured.some(c => c.id === 'codex')) {
         w(`\n`);
-        w(`  Codex CLI note (best-effort): wrote ~/.codex/config.json.\n`);
-        w(`  If a Codex session doesn't pick up CodeAtlas after restart,\n`);
-        w(`  your Codex version may use TOML — try adding the same entry\n`);
-        w(`  to ~/.codex/config.toml. \`codeatlas-mcp doctor\` shows both.\n`);
+        w(`  Codex CLI: ~/.codex/config.toml now points at this repository.\n`);
+        w(`  Codex has one global entry; run setup in another repo to switch.\n`);
     }
 
     w(`\n`);

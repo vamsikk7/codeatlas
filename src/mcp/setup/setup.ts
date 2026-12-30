@@ -27,7 +27,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { detectClients, filterActionableClients, type DetectedClient, type ClientId } from './clientDetectors';
-import { writeClientConfig, type CodeAtlasServerEntry, type WriteResult } from './configWriters';
+import { writeClientConfig, resolveTarget, type CodeAtlasServerEntry, type WriteResult } from './configWriters';
 import { setupMarkerPath } from './platformPaths';
 import { validateWorkspace } from './workspaceValidator';
 import { provisionDaemon } from './provisionDaemon';
@@ -129,7 +129,8 @@ export async function runSetup(argv: string[]): Promise<number> {
         console.log(`Install daemon: ${args.installDaemon ? 'on (launchd / systemd / schtasks)' : 'off'}\n`);
         console.log(`Would write to:`);
         for (const c of filtered) {
-            console.log(`  • ${c.displayName.padEnd(24)} ${c.configPath}`);
+            const via = c.format === 'claude-cli' ? '  (via `claude mcp add`, this project only)' : '';
+            console.log(`  • ${c.displayName.padEnd(24)} ${resolveTarget(c, args.workspace)}${via}`);
         }
         return 0;
     }

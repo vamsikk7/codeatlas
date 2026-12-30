@@ -39,21 +39,16 @@ export async function runDoctor(): Promise<number> {
             : c.configDirExists ? 'config dir ✓ (file not created yet)'
             : 'not installed';
         out.push(`  ${c.displayName.padEnd(24)} ${presence}`);
-        out.push(`    Path:  ${c.configPath}`);
+        if (c.format === 'vscode-mcp-json') {
+            // Per workspace: setup writes `<repo>/.vscode/mcp.json`.
+            out.push(`    Path:  <repo>/.vscode/mcp.json (one per workspace)`);
+            continue;
+        }
+        out.push(`    Path:  ${c.configPath}${c.format === 'claude-cli' ? ' (written by `claude mcp add`)' : ''}`);
 
         // Best-effort: read the file and check if our entry exists
-        if (c.configFileExists) {
-            const hasEntry = checkEntryPresent(c.configPath, c.format === 'vscode-settings');
-            out.push(`    CodeAtlas entry: ${hasEntry}`);
-        }
-
-        // Codex CLI may use TOML in some versions — surface the caveat
-        // so users know to check `~/.codex/config.toml` if MCP doesn't
-        // pick up after restart.
-        if (c.id === 'codex') {
-            out.push(`    Note:  Codex CLI is best-effort. If MCP doesn't load`);
-            out.push(`           after a session restart, check ~/.codex/config.toml`);
-            out.push(`           — recent Codex versions use TOML instead of JSON.`);
+        if (fs.existsSync(c.configPath)) {
+            out.push(`    CodeAtlas entry: ${checkEntryPresent(c.configPath, c.format === 'codex-toml')}`);
         }
     }
     out.push('');
@@ -93,13 +88,13 @@ export async function runDoctor(): Promise<number> {
     return 0;
 }
 
-function checkEntryPresent(configPath: string, isVscodeSettings: boolean): string {
+function checkEntryPresent(configPath: string, isCodexToml: boolean): string {
     try {
         const raw = fs.readFileSync(configPath, 'utf-8');
         // Crude — doctor doesn't need precise parsing. Look for the
         // `"codeatlas"` key inside an mcpServers-shaped block.
-        if (isVscodeSettings) {
-            return /"github\.copilot\.chat\.mcpServers"[\s\S]*?"codeatlas"\s*:/.test(raw)
+        if (isCodexToml) {
+            return /^\s*\[\s*mcp_servers\s*\.\s*"?codeatlas"?\s*\]/m.test(raw)
                 ? 'present ✓'
                 : 'NOT present (run `codeatlas-mcp setup`)';
         }

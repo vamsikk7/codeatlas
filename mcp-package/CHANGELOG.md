@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`setup` configures Claude Code, Codex CLI and VS Code where they read it.** Claude Code: its own
+  `claude mcp add -s local`, run in your repository (a project `.mcp.json` without the `claude` CLI). Codex CLI:
+  `[mcp_servers.codeatlas]` in `~/.codex/config.toml`. VS Code: the repository's `.vscode/mcp.json`. Before, the
+  entries went to files those clients do not read (`~/.claude/settings.json`, `~/.codex/config.json`,
+  `github.copilot.chat.mcpServers`); old entries there are ignored and can be deleted.
+
 ## 5.4.0 - 2026-12-30
 
 Pairs with `codeatlas-live@9.4.0`. Fully local: no account, no sign-in, no analytics. Routes now read as the URLs your
