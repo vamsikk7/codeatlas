@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 5.4.1 - 2026-12-30
+
+Pairs with `codeatlas-live@9.4.0` (the extension is unchanged). Fixes the two known issues of 5.4.0.
 
 ### Fixed
 
