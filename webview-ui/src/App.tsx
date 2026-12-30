@@ -2784,6 +2784,7 @@ function App() {
                     onSendRequest={(args) => window.vscodeApi?.postMessage({ type: 'sendRequest', ...args })}
                     responses={apiTestingResponses}
                     onOpenChainRunner={() => { setChainResult(null); setChainRunnerOpen(true); }}
+                    onHome={handleHome}
                     onGenerateRequestBody={(apiId, requestId) => {
                         // Mark loading immediately so the button flips
                         // before the round-trip completes.

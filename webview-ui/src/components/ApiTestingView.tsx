@@ -106,6 +106,8 @@ interface ApiTestingViewProps {
     responses?: Record<string, ApiTestingResponse>;
     /** Phase 3 — open the chain runner modal. */
     onOpenChainRunner?: () => void;
+    /** F11 — go back to the home screen (the ⌂ button other views have). */
+    onHome?: () => void;
     /** #744 — request an LLM-generated body proposal for an endpoint. */
     onGenerateRequestBody?: (apiId: string, requestId: string) => void;
     /** #744 — proposals received from `generateRequestBodyResult`, keyed by apiId. */
@@ -225,7 +227,7 @@ const METHOD_COLOR: Record<string, string> = {
     DELETE:  'var(--ca-method-delete, #fda4af)',
 };
 
-export default function ApiTestingView({ payload, onOpenSource, onSendRequest, responses, onOpenChainRunner, onGenerateRequestBody, bodyProposals, onGenerateChain, chainProposal, onGenerateTestCases, testCasesProposals, onImportApiCollection, importState, onExportApiCollection, onOAuth2ClientCredentials, onOAuth2BuildAuthorizationUrl, onOAuth2ExchangeAuthorizationCode, authTabState, onWsConnect, wsTabState, onSseConnect, sseTabState }: ApiTestingViewProps) {
+export default function ApiTestingView({ payload, onOpenSource, onSendRequest, responses, onOpenChainRunner, onHome, onGenerateRequestBody, bodyProposals, onGenerateChain, chainProposal, onGenerateTestCases, testCasesProposals, onImportApiCollection, importState, onExportApiCollection, onOAuth2ClientCredentials, onOAuth2BuildAuthorizationUrl, onOAuth2ExchangeAuthorizationCode, authTabState, onWsConnect, wsTabState, onSseConnect, sseTabState }: ApiTestingViewProps) {
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
     // Issue #602 Phase 2 — workspace-level env vars and a per-endpoint
@@ -300,6 +302,7 @@ export default function ApiTestingView({ payload, onOpenSource, onSendRequest, r
         return (
             <div className="ca-api-testing" role="main" aria-label="API Testing">
                 <div className="ca-api-testing-header">
+                    {onHome && <button type="button" className="ca-back-btn" onClick={onHome} aria-label="Home" title="Home">⌂</button>}
                     <span className="ca-api-testing-title">🧪 API Testing</span>
                 </div>
                 <div className="ca-api-testing-empty">
@@ -313,9 +316,9 @@ export default function ApiTestingView({ payload, onOpenSource, onSendRequest, r
     return (
         <div className="ca-api-testing" role="main" aria-label="API Testing">
             <header className="ca-api-testing-header">
+                {onHome && <button type="button" className="ca-back-btn" onClick={onHome} aria-label="Home" title="Home">⌂</button>}
                 <span className="ca-api-testing-title">🧪 API Testing</span>
                 <span className="ca-api-testing-count">{payload.totalEndpoints} endpoint{payload.totalEndpoints === 1 ? '' : 's'}</span>
-                <span className="ca-api-testing-readonly" role="status">Phase 3 · chain runner</span>
                 {onOpenChainRunner && (
                     <button
                         type="button"

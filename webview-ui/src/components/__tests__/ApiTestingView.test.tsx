@@ -69,6 +69,27 @@ const PAYLOAD: ApiTestingPayload = {
 afterEach(() => cleanup());
 
 describe('ApiTestingView', () => {
+    // F11: every other view has a way back to the home screen.
+    it('offers a Home button when the app passes onHome', () => {
+        const onHome = vi.fn();
+        render(<ApiTestingView payload={PAYLOAD} onHome={onHome} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+        expect(onHome).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers Home on the empty screen too', () => {
+        const onHome = vi.fn();
+        render(<ApiTestingView payload={{ ...PAYLOAD, collections: [], totalEndpoints: 0 }} onHome={onHome} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+        expect(onHome).toHaveBeenCalledTimes(1);
+    });
+
+    // F10: a leftover development label sat in the header.
+    it('shows no development phase label', () => {
+        render(<ApiTestingView payload={PAYLOAD} />);
+        expect(screen.queryByText(/Phase 3/)).toBeNull();
+    });
+
     it('renders header + total endpoint count', () => {
         render(<ApiTestingView payload={PAYLOAD} />);
         expect(screen.getByText(/3 endpoints/)).toBeTruthy();
