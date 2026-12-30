@@ -9,11 +9,11 @@
     "license": "Apache-2.0",
     "repository": {
         "type": "git",
-        "url": "https://github.com/vamsikk7/codeatlas-live"
+        "url": "https://github.com/vamsikk7/codeatlas"
     },
-    "homepage": "https://codeatlas.live",
+    "homepage": "https://www.codeatlas.live",
     "bugs": {
-        "url": "https://github.com/vamsikk7/codeatlas-live-issues/issues"
+        "url": "https://github.com/vamsikk7/codeatlas/issues"
     },
     "engines": {
         "vscode": "^1.85.0"
