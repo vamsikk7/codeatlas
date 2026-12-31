@@ -17,7 +17,8 @@ extension, and fixes Go routes, multi-repo cards and API Testing navigation.
 - **Go routes with middleware show their real handler.** In Fiber, Gin and Chi the handler is the last argument
   (`app.Post("/logout", middleware.Protected(), h.Logout)` → `Logout`), in Echo the first; before, such routes
   were anonymous or named after the middleware or the enclosing function. Go routes registered through router
-  groups are no longer listed twice. The MCP server rebuilds an older index once.
+  groups with a path of their own are no longer listed twice (see Known issues for the group's own path). The MCP
+  server rebuilds an older index once.
 - **Editing a handler file keeps its routes, and deleting a route removes it.** For Go and Rails routes shown on
   their handler's file, a route belongs to the file that registers it: editing the handler file no longer drops the
   route until the router file is touched, and deleting the route line no longer leaves it behind.
@@ -32,6 +33,11 @@ extension, and fixes Go routes, multi-repo cards and API Testing navigation.
 - **The MCP server builds its own index when VS Code is closed** (first shipped in `@codeatlas/mcp` 5.4.1). In a folder the extension has indexed, the server
   used to read the extension's index read-only whenever it had none of its own, even with VS Code closed, so it could
   serve an old index indefinitely. It now borrows that index only while the extension is running.
+
+### Known issues
+
+- A Go route on a router group's own path (`users.Get("", h.List)` or `users.Get("/", h.List)`) is still listed
+  twice: with the group prefix, and again as `/` or with a trailing slash.
 
 ## [9.4.0] - 2026-12-30
 
