@@ -38,10 +38,13 @@ func UsersRegister(router *gin.RouterGroup) {
         tracker.scanCalls('users/users.go', usersPkg, 'go');
 
         const routes = tracker.resolvedRoutes().map(r => `${r.method} ${r.path}`).sort();
+        // F52 (2026-12-31): a route on the group's own path is spelled as the
+        // per-file extractor spells it (`/api/users`, no trailing slash), so the
+        // two sources never list it twice.
         expect(routes).toEqual([
-            'GET /api/users/',
+            'GET /api/users',
             'GET /api/users/:id',
-            'POST /api/users/',
+            'POST /api/users',
         ]);
     });
 

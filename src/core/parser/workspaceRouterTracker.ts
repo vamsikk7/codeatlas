@@ -485,6 +485,9 @@ function matchBrace(source: string, openIdx: number): number {
 
 function joinPath(a: string, b: string): string {
     const left = a.endsWith('/') ? a.slice(0, -1) : a;
-    const right = b === '' ? '' : (b.startsWith('/') ? b : '/' + b);
+    // F52: a route on the group's own path (`""` or `/`) is the group path
+    // itself, spelled as the per-file extractor's combinePaths spells it
+    // (`/api/products`, not `/api/products/`), so init and rebuild agree.
+    const right = b === '' || b === '/' ? '' : (b.startsWith('/') ? b : '/' + b);
     return left + right || '/';
 }

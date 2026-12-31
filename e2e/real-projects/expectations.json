@@ -61,7 +61,7 @@
   },
   "go-fiber": {
     "minAnonymousResolutionRate": 0.77,
-    "minApiCount": 312,
+    "minApiCount": 311,
     "minFeatureClusters": 137,
     "minFileCount": 411,
     "minFileGraphs": 411,
@@ -70,13 +70,13 @@
     "minGraphCount": 2540,
     "minMicroservices": 86,
     "minMobileItemCount": 10,
-    "minRouteApiCount": 302,
+    "minRouteApiCount": 301,
     "minSequenceGraphs": 384,
-    "notes": "lowered 2026-12-30 for F49/F50 (duplicate router-file copies, 5 wrong routes) and 2026-12-31 for F52 (16 second listings of group-root routes); per-entry evidence in BASELINE-NOTES.md"
+    "notes": "lowered 2026-12-30 for F49/F50 (duplicate router-file copies, 5 wrong routes) and 2026-12-31 for F52 (17 second listings of group-root routes); per-entry evidence in BASELINE-NOTES.md"
   },
   "go-gin": {
     "minAnonymousResolutionRate": 1,
-    "minApiCount": 28,
+    "minApiCount": 22,
     "minFeatureClusters": 4,
     "minFileCount": 19,
     "minFileGraphs": 19,
@@ -85,9 +85,9 @@
     "minGraphCount": 216,
     "minMicroservices": 1,
     "minMobileItemCount": 0,
-    "minRouteApiCount": 28,
+    "minRouteApiCount": 22,
     "minSequenceGraphs": 20,
-    "notes": "auto-generated from 2026-06-11 run"
+    "notes": "lowered 2026-12-31 for F52 (6 group-root routes registered as both \"\" and \"/\" are listed once); per-entry evidence in BASELINE-NOTES.md"
   },
   "java-jaxrs": {
     "minAnonymousResolutionRate": 0,

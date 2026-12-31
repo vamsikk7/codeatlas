@@ -178,3 +178,20 @@ go-fiber keeps its 312 entries, 11 of them re-anchored from the router file to t
 the source in the maintainers' evidence file `go-fiber-f53-2026-12-31.txt`). Graphs 2553 → 2569 and sequence graphs
 386 → 402: the re-anchored handlers get their sequence graph under the handler file, and the router-file copy stays
 (F48b, as for the 103 routes re-anchored before). Floors only rise, so none change.
+
+## 2026-12-31 (later): go-gin and go-fiber floors lowered for F52's second half (trailing-slash spelling)
+
+A rebuild check found F52's first fix incomplete: rebuilding a router file brought back `/api/products/` next to
+`/api/products`, because the cross-file tracker joined a group path and `/` into `/api/products/` while the per-file
+extractor writes `/api/products`. The tracker now spells a route on the group's own path like the per-file
+extractor, so the two never differ (a new rebuild test covers edit, delete and revert of the router file). Against
+`5ddef5a` (maintainers' evidence file `go-f52b-trailing-slash-2026-12-31.txt`; go-echo, go-chi, kotlin-ktor and
+kotlin-android identical):
+
+| Repo | Metric | Before | After | Why |
+|---|---|---|---|---|
+| go-gin | Entry points, route APIs | 28 | 22 | `users/routers.go` and `articles/routers.go` register each group-root route twice, `router.POST("", h)` and `router.POST("/", h)`, so both spellings work under Gin; the 6 `…/` copies are gone and the slash-less entry with the same handler remains |
+| go-fiber | Entry points, route APIs | 312, 302 | 311, 301 | `bootstrap/pkg/router/api_router.go` `api.Get("/", func…)` was an anonymous `GET /api` plus the tracker's `GET /api/`; now one `GET /api` |
+
+Note: the listed spelling is slash-less for every Go framework; Gin redirects to the spelling it registered and Echo
+treats the two as different paths, so for a route registered only as `"/"` the listed path can differ from Echo's.

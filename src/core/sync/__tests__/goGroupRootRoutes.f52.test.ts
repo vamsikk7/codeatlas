@@ -143,6 +143,30 @@ describe('Go routes on a group\'s own path (F52)', () => {
         expect(routes(store)).toEqual(initial);
     }, 60_000);
 
+    it('keeps one spelling when the router file is rebuilt, and on delete and revert', async () => {
+        const files = {
+            'main.go': MAIN_ROUTER,
+            'router/router.go': ROUTER_SAME_FILE_GROUPS,
+            'handlers/product.go': HANDLERS_PRODUCT,
+            'middleware/auth.go': MIDDLEWARE,
+        };
+        const { ws, store, orch } = await init(files);
+        const initial = routes(store);
+        const abs = path.join(ws, 'router/router.go');
+
+        fs.appendFileSync(abs, '\n// edited\n');
+        await orch.rebuildFile(abs, undefined);
+        expect(routes(store)).toEqual(initial);
+
+        fs.writeFileSync(abs, ROUTER_SAME_FILE_GROUPS.replace('\tproduct.Get("/", handlers.GetAllProducts)\n', ''));
+        await orch.rebuildFile(abs, undefined);
+        expect(routes(store)).toEqual(initial.filter((l) => !l.startsWith('GET /api/products ->')));
+
+        fs.writeFileSync(abs, ROUTER_SAME_FILE_GROUPS);
+        await orch.rebuildFile(abs, undefined);
+        expect(routes(store)).toEqual(initial);
+    }, 60_000);
+
     it('keeps a handler registered at "/" and again inside a group', async () => {
         const { store } = await init({
             'main.go': MAIN_ROUTER,
