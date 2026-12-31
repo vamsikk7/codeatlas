@@ -1,12 +1,10 @@
 name: npm package check
 
 # Builds @codeatlas/mcp exactly as it is released (production bundle) and
-# smoke-tests the packed tarball. It never publishes: the owner publishes the
-# npm package from their own machine, not from GitHub (2026-12-30).
+# smoke-tests the packed tarball, without publishing. Run it by hand to check a
+# commit. Releases go through npm-publish.yml, which runs the same checks on the
+# `release/mcp/<version>` tag and then publishes (trusted publishing, 2026-12-31).
 on:
-  push:
-    tags:
-      - 'release/mcp/**'
   workflow_dispatch:
 
 jobs:

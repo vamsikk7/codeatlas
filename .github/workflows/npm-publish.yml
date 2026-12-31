@@ -1,0 +1,87 @@
+name: npm publish
+
+# Publishes @codeatlas/mcp to npm with trusted publishing (OIDC): no npm token is
+# stored anywhere, and npm records provenance that links each version to this
+# repository, this workflow and the tagged commit. npm accepts it only from this
+# file in vamsikk7/codeatlas, in the `npm-publish` environment (configured on
+# npmjs.com). The owner decided on 2026-12-31 to publish from GitHub Actions,
+# replacing local publishing with a token.
+#
+# Runs when a `release/mcp/<version>` tag is pushed. The tag must match
+# mcp-package/package.json's version and point at a commit on main. The package
+# is built, checked and smoke-tested here, and that exact tarball is published.
+on:
+  push:
+    tags:
+      - 'release/mcp/*'
+
+permissions:
+  contents: read
+  id-token: write # trusted publishing (OIDC)
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false # never use caching in release builds
+
+      - name: Tag matches the package version, and the commit is on main
+        run: |
+          TAG="${GITHUB_REF_NAME#release/mcp/}"
+          PKG=$(node -p "require('./mcp-package/package.json').version")
+          echo "tag $TAG, package $PKG"
+          test "$TAG" = "$PKG"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: npm 11
+        run: |
+          npm install -g npm@11.21.3
+          npm --version
+
+      - name: Install dependencies (root)
+        run: npm ci
+
+      - name: Install dependencies (webview-ui)
+        working-directory: webview-ui
+        run: npm ci
+
+      - name: TypeScript type-check
+        run: npm run lint
+
+      - name: Run mcp standalone tests
+        run: npm run test:standalone
+
+      # compile:prod, build:webview, build-mcp-package.js, npm pack --ignore-scripts
+      - name: Build and pack the package
+        run: npm run package:npm
+
+      - name: Smoke-test the packed tarball
+        run: |
+          TGZ="mcp-package/codeatlas-mcp-${GITHUB_REF_NAME#release/mcp/}.tgz"
+          test -f "$TGZ"
+          node qa/npm-tarball-smoke.mjs "$TGZ" 7796
+
+      - name: Tarball checksums (compare with the locally tested build)
+        run: |
+          TGZ="mcp-package/codeatlas-mcp-${GITHUB_REF_NAME#release/mcp/}.tgz"
+          shasum -a 1 "$TGZ"
+          shasum -a 256 "$TGZ"
+
+      - name: Publish to npm (trusted publishing, with provenance)
+        run: |
+          TGZ="mcp-package/codeatlas-mcp-${GITHUB_REF_NAME#release/mcp/}.tgz"
+          npm publish "$TGZ" --access public --provenance --ignore-scripts
