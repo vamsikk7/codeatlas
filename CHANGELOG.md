@@ -4,6 +4,10 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+## [9.4.3] - 2026-12-31
+
+Ships with `@codeatlas/mcp@5.4.4`, which no longer sets up MCP clients when it is run through npx.
+
 ### Fixed
 
 - **`npx @codeatlas/mcp …` no longer changes your MCP clients' settings.** Running the server through npx (to try it,

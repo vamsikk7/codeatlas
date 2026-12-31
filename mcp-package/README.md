@@ -44,7 +44,7 @@ cd /path/to/your/repo
 npm install --save-dev @codeatlas/mcp
 ```
 
-That's it. The postinstall hook auto-wires every MCP client it finds on your machine and starts a per-workspace daemon. Within seconds:
+That's it. The postinstall hook auto-wires every MCP client it finds on your machine and starts a per-workspace daemon. (Only for an explicit `npm install` or `npm ci`: from 5.4.4, running the package through `npx` never changes your settings; `npx -y @codeatlas/mcp setup` is the explicit one-step setup.) Within seconds:
 
 - 🟢 **MCP server is live** — Claude Code / Cursor / Codex CLI / Gemini CLI / Copilot Chat / Continue / Claude Desktop all get a `codeatlas` server entry pointing at your repo.
 - 🟢 **Browser surface is up** at **http://localhost:7742** — interactive system-design / sequence / file / flow diagrams of your code, updated live as you edit.

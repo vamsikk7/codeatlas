@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 5.4.4 - 2026-12-31
+
+Pairs with `codeatlas-live@9.4.3`.
 
 ### Fixed
 
