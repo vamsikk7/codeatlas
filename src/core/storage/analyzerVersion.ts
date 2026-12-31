@@ -34,7 +34,10 @@
  *   4  A Go or Kotlin route on a router group's own path (`g.Get("", h)`,
  *      `g.Get("/", h)`) is listed once: the per-file bare `/` and the
  *      trailing-slash spelling are recognised as the tracker route's twins
- *      (F52).
+ *      (F52). A Go handler whose name ties with a same-named method in an
+ *      equally near file is anchored to the one that takes a request context
+ *      (`fiber.Ctx`, `*gin.Context`, `echo.Context`, `http.ResponseWriter`)
+ *      (F53).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

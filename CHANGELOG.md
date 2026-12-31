@@ -9,6 +9,10 @@ All notable changes to the CodeAtlas extension are documented here.
 - **A Go route on a router group's own path is listed once.** `users.Get("", h.List)` and `users.Get("/", h.List)`
   used to appear twice: with the group prefix, and again as `/` or with a trailing slash. The MCP server rebuilds an
   older index once.
+- **More Go routes open their handler, not the router file.** When a handler's name was also used by a repository
+  or service method in the same project (`UserHandler.UpdateUser(c fiber.Ctx)` and
+  `UserRepository.UpdateUser(id uint, …)`), the route stayed on the file that registers it. The function that takes
+  the request (`fiber.Ctx`, `*gin.Context`, `echo.Context`, `http.ResponseWriter`) is now chosen.
 
 ## [9.4.1] - 2026-12-31
 

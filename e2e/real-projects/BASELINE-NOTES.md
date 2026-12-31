@@ -168,3 +168,13 @@ go-gin, go-echo, go-chi, kotlin-ktor and kotlin-android are identical entry for 
 | Route APIs | 318 | 302 | the same 16 |
 
 Every other go-fiber metric is unchanged or higher (graphs 2553, sequence graphs 386).
+
+## 2026-12-31: go-fiber F53 (handler anchors), no floor changes
+
+F53: a Go route stayed anchored on its router file when the handler's name tied with a same-named method in an
+equally near file (`UserHandler.UpdateUser(c fiber.Ctx)` and `UserRepository.UpdateUser(id uint, …)`). The one
+candidate that takes a request context is now chosen. go-gin, go-echo and go-chi are identical entry for entry;
+go-fiber keeps its 312 entries, 11 of them re-anchored from the router file to the handler (each checked against
+the source in the maintainers' evidence file `go-fiber-f53-2026-12-31.txt`). Graphs 2553 → 2569 and sequence graphs
+386 → 402: the re-anchored handlers get their sequence graph under the handler file, and the router-file copy stays
+(F48b, as for the 103 routes re-anchored before). Floors only rise, so none change.

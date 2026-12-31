@@ -59,6 +59,60 @@ describe('TICKET-DETECT-3 — Go handler anchor resolution', () => {
         expect(after).toBe(before); // referentially unchanged
     });
 
+    // F53 (2026-12-31): a tie between the HTTP handler and a same-named
+    // repository/service method (auth-jwt: handlers/user.go and models/user.go
+    // both define UpdateUser) is broken by the signature: only the handler
+    // takes the framework's request context.
+    it('breaks a tie in favour of the one candidate that takes a request context', () => {
+        const sig = (name: string, signature: string) => ({ name, signature });
+        const before = index(
+            rec({ method: 'PATCH', route: '/api/users/:id', handlerName: 'UpdateUser', filePath: 'auth-jwt/router/router.go' }),
+            rec({ method: 'POST', route: '/api/auth/register', handlerName: 'Register', filePath: 'auth-jwt/router/router.go' }),
+        );
+        const after = resolveGoHandlerAnchors(before, {
+            'auth-jwt/router/router.go': { symbols: { functions: [sig('SetupRoutes', 'func SetupRoutes(app *fiber.App)')] } },
+            'auth-jwt/handlers/user.go': { symbols: { functions: [sig('UserHandler.UpdateUser', 'func (uh *UserHandler) UserHandler.UpdateUser(c fiber.Ctx)')] } },
+            'auth-jwt/models/user.go': { symbols: { functions: [sig('UserRepository.UpdateUser', 'func (r *UserRepository) UserRepository.UpdateUser(id uint, updateUser User)')] } },
+            'auth-jwt/handlers/auth.go': { symbols: { functions: [sig('AuthHandler.Register', 'func (ah *AuthHandler) AuthHandler.Register(c fiber.Ctx)')] } },
+            'auth-jwt/services/auth.go': { symbols: { functions: [sig('AuthService.Register', 'func (s *AuthService) AuthService.Register(email, username, password string)')] } },
+        });
+        const byRoute = Object.fromEntries(Object.values(after).map((e) => [e.route, e.filePath]));
+        expect(byRoute['/api/users/:id']).toBe('auth-jwt/handlers/user.go');
+        expect(byRoute['/api/auth/register']).toBe('auth-jwt/handlers/auth.go');
+    });
+
+    it('recognises gin, echo and net/http handler signatures in a tie', () => {
+        const sig = (name: string, signature: string) => ({ name, signature });
+        for (const [param, expected] of [
+            ['c *gin.Context', 'app/handlers/items.go'],
+            ['c echo.Context', 'app/handlers/items.go'],
+            ['w http.ResponseWriter, r *http.Request', 'app/handlers/items.go'],
+        ] as const) {
+            const before = index(rec({ method: 'GET', route: '/items', handlerName: 'List', filePath: 'app/router/router.go' }));
+            const after = resolveGoHandlerAnchors(before, {
+                'app/handlers/items.go': { symbols: { functions: [sig('ItemHandler.List', `func (h *ItemHandler) ItemHandler.List(${param})`)] } },
+                'app/store/items.go': { symbols: { functions: [sig('ItemStore.List', 'func (s *ItemStore) ItemStore.List(ctx context.Context)')] } },
+            });
+            expect(Object.values(after)[0].filePath).toBe(expected);
+        }
+    });
+
+    it('still leaves a tie alone when both or neither candidate takes a request context', () => {
+        const sig = (name: string, signature: string) => ({ name, signature });
+        const both = index(rec({ method: 'GET', route: '/a', handlerName: 'Get', filePath: 'app/main.go' }));
+        const afterBoth = resolveGoHandlerAnchors(both, {
+            'app/v1/h.go': { symbols: { functions: [sig('Get', 'func Get(c *fiber.Ctx)')] } },
+            'app/v2/h.go': { symbols: { functions: [sig('Get', 'func Get(c *fiber.Ctx)')] } },
+        });
+        expect(Object.values(afterBoth)[0].filePath).toBe('app/main.go');
+        const neither = index(rec({ method: 'GET', route: '/b', handlerName: 'Get', filePath: 'app/main.go' }));
+        const afterNeither = resolveGoHandlerAnchors(neither, {
+            'app/v1/h.go': { symbols: { functions: [sig('Get', 'func Get(id int)')] } },
+            'app/v2/h.go': { symbols: { functions: [sig('Get', 'func Get(id string)')] } },
+        });
+        expect(Object.values(afterNeither)[0].filePath).toBe('app/main.go');
+    });
+
     it('does not touch anonymous / closure handlers', () => {
         const before = index(rec({ method: 'POST', route: '/x', handlerName: 'anonymous@POST:/x', filePath: 'app/main.go' }));
         const after = resolveGoHandlerAnchors(before, files({ 'app/main.go': ['main'], 'app/h.go': ['Post'] }));

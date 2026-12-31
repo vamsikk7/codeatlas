@@ -46,7 +46,13 @@ function sharedPrefixSegments(a: string, b: string): number {
     return n;
 }
 
-interface FileSymbols { symbols?: { functions?: Array<{ name?: string }> } }
+interface FileSymbols { symbols?: { functions?: Array<{ name?: string; signature?: string }> } }
+
+/** F53: parameter types an HTTP handler takes (Fiber, Gin, Echo, net/http as
+ *  used by Chi, fasthttp). A same-named repository or service method does not. */
+const REQUEST_CONTEXT = /\b(?:fiber\.Ctx|gin\.Context|echo\.Context|http\.ResponseWriter|fasthttp\.RequestCtx)\b/;
+
+type Def = { file: string; name: string; signature?: string };
 
 export function resolveGoHandlerAnchors(
     apiIndex: Record<string, ApiRecord>,
@@ -54,7 +60,7 @@ export function resolveGoHandlerAnchors(
 ): Record<string, ApiRecord> {
     // Build bareName → [{file, name}] over Go function/method definitions.
     // Bail fast on non-Go workspaces.
-    const defsByBare = new Map<string, Array<{ file: string; name: string }>>();
+    const defsByBare = new Map<string, Def[]>();
     let hasGo = false;
     for (const [file, rec] of Object.entries(files)) {
         if (!file.endsWith('.go')) continue;
@@ -64,7 +70,7 @@ export function resolveGoHandlerAnchors(
             if (!name) continue;
             const key = bare(name);
             const arr = defsByBare.get(key) ?? [];
-            arr.push({ file, name });
+            arr.push({ file, name, signature: fn.signature });
             defsByBare.set(key, arr);
         }
     }
@@ -86,7 +92,7 @@ export function resolveGoHandlerAnchors(
 
 function tryReanchor(
     rec: ApiRecord,
-    defsByBare: Map<string, Array<{ file: string; name: string }>>,
+    defsByBare: Map<string, Def[]>,
 ): ApiRecord | null {
     if (!rec.filePath?.endsWith('.go')) return null;
     if (!HTTP_METHODS.has(rec.method)) return null;
@@ -102,12 +108,20 @@ function tryReanchor(
 
     // Nearest by shared directory prefix; re-anchor only on a UNIQUE winner.
     let bestLen = -1;
-    let best: { file: string; name: string } | undefined;
+    let best: Def | undefined;
     let tie = false;
     for (const c of candidates) {
         const len = sharedPrefixSegments(rec.filePath, c.file);
         if (len > bestLen) { bestLen = len; best = c; tie = false; }
         else if (len === bestLen) { tie = true; }
+    }
+    // F53: in a tie, the one candidate that takes a request context is the
+    // handler (auth-jwt: handlers/user.go's UpdateUser(c fiber.Ctx) against
+    // models/user.go's UpdateUser(id uint, ...)). Both or neither: leave it.
+    if (best && tie) {
+        const nearest = candidates.filter((c) => sharedPrefixSegments(rec.filePath, c.file) === bestLen);
+        const handlers = nearest.filter((c) => REQUEST_CONTEXT.test(c.signature ?? ''));
+        if (handlers.length === 1) { best = handlers[0]; tie = false; }
     }
     if (!best || tie) return null;
 
