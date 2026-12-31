@@ -33,11 +33,18 @@ import * as path from 'path';
 import { validateWorkspace } from './workspaceValidator';
 import { setupMarkerPath } from './platformPaths';
 import { provisionDaemon, type ProvisionResult } from './provisionDaemon';
+import { autoSetupDecision } from './postinstallPolicy';
 
 const BAR = '─'.repeat(64);
 
 async function main(): Promise<void> {
-    if (isSuppressed()) return;
+    // F57: automatic setup only for an explicit `npm install` / `npm ci`;
+    // never under npx (see postinstallPolicy.ts).
+    const decision = autoSetupDecision(process.env);
+    if (!decision.run) {
+        if (!decision.quiet) printSetupHintBanner();
+        return;
+    }
 
     // INIT_CWD is npm's "where install was invoked". When set, that's
     // our target workspace. When unset (some yarn / pnpm versions, or
@@ -201,10 +208,9 @@ function printFallbackBanner(workspace: string, errMsg: string): void {
 
 // ── helpers ──────────────────────────────────────────────────────────────
 
-function isSuppressed(): boolean {
-    return process.env.npm_config_loglevel === 'silent'
-        || process.env.CI === '1' || process.env.CI === 'true'
-        || process.env.CODEATLAS_NO_POSTINSTALL === '1';
+/** Not an npm install (yarn classic, an old npm, a direct run): point to the explicit setup. */
+function printSetupHintBanner(): void {
+    process.stdout.write(`\n${BAR}\n  CodeAtlas MCP installed. To add it to your MCP clients, run in your repository:\n    npx -y @codeatlas/mcp setup\n${BAR}\n\n`);
 }
 
 function markerPath(): string {

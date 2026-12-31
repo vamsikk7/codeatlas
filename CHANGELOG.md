@@ -4,6 +4,13 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`npx @codeatlas/mcp …` no longer changes your MCP clients' settings.** Running the server through npx (to try it,
+  or when a client starts it) installed the package with its install script, which added CodeAtlas to every MCP client
+  config it found and started a background service, without asking. The automatic setup now runs only for an explicit
+  `npm install`; `npx -y @codeatlas/mcp setup` remains the one-step way to set clients up.
+
 ## [9.4.2] - 2026-12-31
 
 Ships with `@codeatlas/mcp@5.4.3`. The MCP server answers at once on large workspaces; a Go route on a router group's

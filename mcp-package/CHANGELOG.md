@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`npx @codeatlas/mcp …` no longer changes your MCP clients' settings.** Under npx the package's install script ran
+  the automatic setup: it wrote the CodeAtlas entry into each MCP client config it found (Cursor, Codex CLI, Claude
+  Desktop, …) and loaded a background service, whenever someone ran an npx command in a project folder or a client
+  started the server through npx after an update. The automatic setup now runs only for an explicit `npm install` /
+  `npm ci`. To set clients up, run `npx -y @codeatlas/mcp setup`.
+
 ## 5.4.3 - 2026-12-31
 
 Pairs with `codeatlas-live@9.4.2`. An index built by an earlier version is rebuilt once on start; with this release
