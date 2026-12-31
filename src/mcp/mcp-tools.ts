@@ -1,4 +1,5 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { waitUntilIndexed, indexingToolResult, isIndexing } from './indexGate';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { SnapshotStore } from '../core/storage/snapshotStore';
 import { analyzeImpact, ImpactResult } from '../core/analysis/impactAnalyzer';
@@ -2137,6 +2138,15 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
     const callToolHandler = async (request: any) => withAttribution(await callToolHandlerRaw(request));
 
     server.setRequestHandler(CallToolRequestSchema, async (request) => {
+        // F55: the server answers before its first index is built. A call made
+        // meanwhile waits a bounded time for it, then gets the indexing status
+        // (not the partial index). get_workspace_status always answers at once.
+        // Before the refresh below, which must not run against a store that
+        // the bootstrap is still filling.
+        if (request.params?.name !== 'get_workspace_status') {
+            const gate = await waitUntilIndexed(snapshotStore);
+            if (!gate.ready) return indexingToolResult(gate.status);
+        }
         // Sync in-memory state with on-disk writes before each tool call.
         // This covers two cases:
         //   1. A concurrent VS Code instance has written to the same storage
@@ -2148,7 +2158,11 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
         // version did, which broke the file-watcher cascade by clobbering
         // in-flight rebuildFile state); it only fires here, at the tool
         // entry point.
-        try { snapshotStore.refresh?.(); } catch { /* stale read is OK */ }
+        // F55: never while the first index is being built (get_workspace_status
+        // is answered then): the reload would wipe the index in progress.
+        if (!isIndexing(snapshotStore)) {
+            try { snapshotStore.refresh?.(); } catch { /* stale read is OK */ }
+        }
         return callToolHandler(request);
     });
 }

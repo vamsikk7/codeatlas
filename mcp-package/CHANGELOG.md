@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **The server answers at once on a large workspace.** It used to answer only after building its first index (32 s
+  on a 4,000-file Java workspace, 90 s on a folder of 85 Go projects, over 5 minutes on a 20,000-file monorepo), so
+  Claude Code and Codex gave up on first use. It now connects in under half a second (about 9 s for the 20,000-file
+  repo); a tool called during the index waits up to 20 s (`CODEATLAS_MCP_INDEX_WAIT_MS`), then says the index is
+  still being built.
+- **A Go route on a router group's own path is listed once**, and more Go routes open their handler instead of the
+  router file (the function that takes the request is chosen over a same-named repository or service method).
+
 ## 5.4.2 - 2026-12-31
 
 Pairs with `codeatlas-live@9.4.1`.

@@ -1,4 +1,5 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { waitUntilIndexed, indexingStatus } from './indexGate';
 import { ListResourcesRequestSchema, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { SnapshotStore } from '../core/storage/snapshotStore';
 import { listEntryPoints, getDiffSummary } from './contextPack';
@@ -62,6 +63,11 @@ export function registerMcpResources(server: Server, snapshotStore: SnapshotStor
 
     server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
         const { uri } = request.params;
+        // F55: during the first index, answer with its status, not the partial index.
+        const gate = await waitUntilIndexed(snapshotStore);
+        if (!gate.ready) {
+            return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(indexingStatus(gate.status), null, 2) }] };
+        }
         const snapshot = snapshotStore.getWorking();
 
         if (uri === 'codeatlas://workspace/microservices') {

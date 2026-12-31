@@ -7,6 +7,7 @@ import { WorkspaceBootstrap } from './workspaceBootstrap';
 import { startStandaloneServer, resolveDistDir, type StandaloneServer } from '../standalone/server';
 import { isSurvivableDaemonError, hardenOutboundConnections } from '../standalone/daemonResilience';
 import type { SnapshotStore } from '../core/storage/snapshotStore';
+import { format as formatArgs } from 'util';
 
 // `MCP_SERVER_VERSION` + `MCP_SERVER_BUILD` are injected at build time by
 // esbuild's `define` from `mcp-package/package.json`. The combined stamp
@@ -241,15 +242,104 @@ async function runServer() {
             process.stderr.write(`CodeAtlas: --browser mode failed to start: ${err?.message ?? err}\n`);
         }
     };
-    if (browserMode) bootstrap.onReposReady(startBrowserServerOnce);
+    // Issue #710 — static export mode runs after init + exits. No tool
+    // registration, no transport — just dump the snapshot + webview + README to
+    // the requested directory. (Parsed before init so the early connect below
+    // never runs in export mode.)
+    const exportOpts = parseExportOpts();
+
+    // Clean shutdown when the parent CLI closes the stdio pipe. Registered
+    // before init (F55): the client is connected during the first index and
+    // may go away before it finishes.
+    let shutdownCalled = false;
+    const onExit = () => {
+        if (shutdownCalled) return;
+        shutdownCalled = true;
+        bootstrap.stop();
+        standalone?.stop().catch(() => { /* ignore shutdown errors */ });
+    };
+    process.on('exit', onExit);
+    process.on('SIGINT', async () => {
+        onExit();
+        process.exit(0);
+    });
+    process.on('SIGTERM', async () => {
+        onExit();
+        process.exit(0);
+    });
+    // Stdin-EOF subscription only when we're actually using stdio as the
+    // MCP transport. In daemon (--no-stdio) mode the launchd / systemd-spawned
+    // process has no stdin pipe — subscribing here would fire onExit
+    // immediately and tear the daemon down within milliseconds.
+    if (!noStdio && !exportOpts) {
+        process.stdin.on('end', () => onExit());
+    }
+
+    // F55 (2026-12-31): register the tools and connect the stdio transport as
+    // soon as the workspace's repos are known (`onReposReady`, before the heavy
+    // first index), so a client's `initialize` is answered at once. It used to
+    // wait for the whole index: 32 s on java-jaxrs, 90 s on go-fiber, 317 s on
+    // ts-nextjs-pages, longer than MCP clients wait. Calls made during the
+    // index wait for it or get its status (indexGate.ts). The primary store is
+    // final at that point (openMultiRepo runs before the hook). Called again
+    // after start() for the paths that return before the hook (read-only, a
+    // reused index, not a codebase); idempotent; never in export mode.
+    let mcpConnected = false;
+    const connectMcpOnce = async (): Promise<void> => {
+        if (mcpConnected || exportOpts) return;
+        mcpConnected = true;
+        const store = bootstrap.getStore();
+        // Tool registrations need access to the bootstrap status so a caller
+        // hitting an early call before init completes (or against a
+        // non-codebase) gets a structured response instead of empty arrays.
+        (store as any).__bootstrapStatus = () => bootstrap.getStatus();
+        // ADR-034 multi-repo MCP — stash the multi-repo state on the store so
+        // tools can read it without refactoring `registerMcpTools`'s signature.
+        // Single-repo workspaces return null; tools should treat null as "use
+        // the workspace as a single repo".
+        (store as any).__multiRepo = () => bootstrap.getMultiRepo();
+
+        registerMcpResources(server, store);
+        registerMcpTools(server, store);
+
+        // #509 — push findings-changed notifications to subscribed stdio clients.
+        store.onFindingsChanged?.((evt) => {
+            try {
+                (server as any).notification?.({
+                    method: 'notifications/codeatlas/findings_changed',
+                    params: evt,
+                });
+            } catch { /* swallow — notifications are best-effort */ }
+        });
+
+        // Refresh on incoming MCP tool calls is handled inside the tools layer
+        // (see `registerMcpTools` in `mcp-tools.ts`), once per inbound
+        // `tools/call`, never inside `getWorking()` (that clobbered in-flight
+        // file-watcher rebuilds, 2026-05-28).
+
+        if (!noStdio) {
+            // stdout is the protocol channel from here on, while the index is
+            // still being built: route stray console output to stderr.
+            routeConsoleToStderr();
+            const transport = new StdioServerTransport();
+            await server.connect(transport);
+            const st = bootstrap.getStatus() as { status: string; mode?: string };
+            const mode = st.status === 'ready' ? `mode=${st.mode}` : `status=${st.status}`;
+            process.stderr.write(`CodeAtlas MCP Server running on stdio for workspace: ${workspaceRoot} (${mode}, storage=${storageDirName})\n`);
+        } else {
+            // Daemon mode — no MCP client over stdio.
+            process.stderr.write(`CodeAtlas MCP daemon running browser-only (no stdio) for workspace: ${workspaceRoot}\n`);
+        }
+    };
+    bootstrap.onReposReady(async () => {
+        await connectMcpOnce();
+        if (browserMode) await startBrowserServerOnce();
+    });
 
     const initialStatus = await bootstrap.start();
     const snapshotStore = bootstrap.getStore();
+    if (shutdownCalled) return;
 
-    // Issue #710 — static export mode runs after init + exits. No tool
-    // registration, no transport, no analytics — just dump the snapshot
-    // + webview + README to the requested directory.
-    const exportOpts = parseExportOpts();
     if (exportOpts) {
         const { exportStaticDashboard } = await import('../standalone/exportStaticDashboard');
         const result = await exportStaticDashboard(snapshotStore, undefined, {
@@ -261,53 +351,11 @@ async function runServer() {
         process.exit(0);
     }
 
-    // Tool registrations need access to the bootstrap status so a caller
-    // hitting an early call before init completes (or against a non-codebase)
-    // gets a structured response instead of empty arrays. We expose status
-    // via a getter the tools layer can read from the registered metadata.
-    (snapshotStore as any).__bootstrapStatus = () => bootstrap.getStatus();
-    // ADR-034 multi-repo MCP — stash the multi-repo state on the store so
-    // tools can read it without refactoring `registerMcpTools`'s signature.
-    // Single-repo workspaces return null; tools should treat null as "use
-    // the workspace as a single repo".
-    (snapshotStore as any).__multiRepo = () => bootstrap.getMultiRepo();
-
-    registerMcpResources(server, snapshotStore);
-    registerMcpTools(server, snapshotStore);
-
-    // #509 — push findings-changed notifications to subscribed stdio clients.
-    // The MCP SDK lets us emit arbitrary notifications via `server.notification`.
-    snapshotStore.onFindingsChanged?.((evt) => {
-        try {
-            (server as any).notification?.({
-                method: 'notifications/codeatlas/findings_changed',
-                params: evt,
-            });
-        } catch { /* swallow — notifications are best-effort */ }
-    });
-
-    // Refresh on incoming MCP tool calls is handled inside the tools layer
-    // (see `registerMcpTools` in `mcp-tools.ts`) — calling `refresh()` on
-    // every `getWorking()` invocation, as a previous version did, clobbers
-    // the file-watcher's in-flight rebuilds: `rebuildFile` updates
-    // `state.working.files[fp]` in memory, then a downstream `getWorking()`
-    // call inside the same rebuild path refreshes from SQLite (where the
-    // save hasn't yet happened) and undoes the update. Symptom: the
-    // standalone in `--browser` mode showed file edits never reflecting
-    // in the L4/L3/L2b/L2a/L1 cascade even though `file_rebuilt_perf`
-    // telemetry fired (Issue surfaced during the 2026-05-28 live-verify
-    // cycle). The refresh now happens once per inbound `tools/call`, which
-    // matches the original intent ("sync with on-disk writes between
-    // incoming requests") without breaking the file-watcher path.
-
-    if (!noStdio) {
-        const transport = new StdioServerTransport();
-        await server.connect(transport);
-        const mode = initialStatus.status === 'ready' ? `mode=${initialStatus.mode}` : `status=${initialStatus.status}`;
-        process.stderr.write(`CodeAtlas MCP Server running on stdio for workspace: ${workspaceRoot} (${mode}, storage=${storageDirName})\n`);
-    } else {
-        // Daemon mode — no MCP client over stdio.
-        process.stderr.write(`CodeAtlas MCP daemon running browser-only (no stdio) for workspace: ${workspaceRoot}\n`);
+    const wasConnected = mcpConnected;
+    await connectMcpOnce();
+    if (wasConnected && !noStdio) {
+        const mode = initialStatus.status === 'ready' ? `mode=${(initialStatus as { mode?: string }).mode}` : `status=${initialStatus.status}`;
+        process.stderr.write(`CodeAtlas index ready (${mode})\n`);
     }
     // ── --browser mode: diagram browser on localhost ──────────────────────
     // TICKET-PERF-1 — the server is normally bound EARLY (before init) by the
@@ -321,38 +369,6 @@ async function runServer() {
         standalone?.notifyRefresh?.('');
     }
 
-    // Clean shutdown when the parent CLI closes the stdio pipe.
-    let shutdownCalled = false;
-    const onExit = () => {
-        if (shutdownCalled) return;
-        shutdownCalled = true;
-        bootstrap.stop();
-        standalone?.stop().catch(() => { /* ignore shutdown errors */ });
-    };
-    process.on('exit', onExit);
-    process.on('SIGINT', async () => {
-        if (!shutdownCalled) {
-            shutdownCalled = true;
-            bootstrap.stop();
-            standalone?.stop().catch(() => { /* ignore shutdown errors */ });
-        }
-        process.exit(0);
-    });
-    process.on('SIGTERM', async () => {
-        if (!shutdownCalled) {
-            shutdownCalled = true;
-            bootstrap.stop();
-            standalone?.stop().catch(() => { /* ignore shutdown errors */ });
-        }
-        process.exit(0);
-    });
-    // Stdin-EOF subscription only when we're actually using stdio as the
-    // MCP transport. In daemon (--no-stdio) mode the launchd / systemd-spawned
-    // process has no stdin pipe — subscribing here would fire onExit
-    // immediately and tear the daemon down within milliseconds.
-    if (!noStdio) {
-        process.stdin.on('end', () => onExit());
-    }
 }
 
 runServer().catch((error) => {
@@ -361,6 +377,15 @@ runServer().catch((error) => {
 });
 
 }  // end of "no subcommand matched" branch
+
+/** F55: once the stdio transport is live (during the first index), stdout
+ *  carries only JSON-RPC. Stray console output from any module goes to stderr. */
+function routeConsoleToStderr(): void {
+    const toStderr = (...args: unknown[]): void => { process.stderr.write(formatArgs(...args) + '\n'); };
+    console.log = toStderr;
+    console.info = toStderr;
+    console.debug = toStderr;
+}
 
 function printHelp(): void {
     process.stdout.write(`codeatlas-mcp ${SERVER_VERSION}

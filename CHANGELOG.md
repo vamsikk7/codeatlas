@@ -6,6 +6,14 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ### Fixed
 
+- **The MCP server answers at once on a large workspace.** It used to answer an MCP client only after building its
+  first index: 32 s on a 4,000-file Java workspace, 90 s on a folder of 85 Go projects, over 5 minutes on a
+  20,000-file monorepo, longer than Claude Code or Codex wait, so the server looked broken on first use (and on the
+  first start after an upgrade that rebuilds the index). It now connects in under half a second (about 9 s for the
+  20,000-file repo) and builds the index meanwhile. A tool called during that index waits up to 20 s for it
+  (`CODEATLAS_MCP_INDEX_WAIT_MS`), then answers that the index is still being built; `get_workspace_status` answers
+  at once. Later starts reuse the index as before.
+
 - **A Go route on a router group's own path is listed once.** `users.Get("", h.List)` and `users.Get("/", h.List)`
   used to appear twice: with the group prefix, and again as `/` or with a trailing slash. The MCP server rebuilds an
   older index once.
