@@ -39,11 +39,14 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Run tests
-        run: npm test
-
+      # Build before the tests, as ci.yml does: the webview's bundle guard
+      # (webview-ui/src/__tests__/bundle-cjs-guard.test.ts) reads the built
+      # bundle. With the tests first, the v9.4.1 release failed at "Run tests".
       - name: Build extension + webview
         run: npm run package
+
+      - name: Run tests
+        run: npm test
 
       # Real-world verification suite (ADR-008): clones ~33 framework repos,
       # runs the full pipeline against each, asserts no regression vs baseline.
