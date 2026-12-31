@@ -4,6 +4,12 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Go route on a router group's own path is listed once.** `users.Get("", h.List)` and `users.Get("/", h.List)`
+  used to appear twice: with the group prefix, and again as `/` or with a trailing slash. The MCP server rebuilds an
+  older index once.
+
 ## [9.4.1] - 2026-12-31
 
 Ships with `@codeatlas/mcp@5.4.2`. Brings the two MCP setup and index fixes of `@codeatlas/mcp` 5.4.1 to the
@@ -37,7 +43,7 @@ extension, and fixes Go routes, multi-repo cards and API Testing navigation.
 ### Known issues
 
 - A Go route on a router group's own path (`users.Get("", h.List)` or `users.Get("/", h.List)`) is still listed
-  twice: with the group prefix, and again as `/` or with a trailing slash.
+  twice: with the group prefix, and again as `/` or with a trailing slash. Fixed after 9.4.1 (see Unreleased).
 
 ## [9.4.0] - 2026-12-30
 

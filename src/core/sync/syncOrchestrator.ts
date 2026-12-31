@@ -39,6 +39,7 @@ import { applyDjangoGlobalMiddleware } from '../parser/djangoMiddleware';
 import { resolveRailsControllerAnchors } from '../parser/railsControllerAnchor';
 import { resolveDjangoViewAnchors } from '../parser/djangoViewAnchor';
 import { resolveGoHandlerAnchors } from '../parser/goHandlerAnchor';
+import { sameRoutePath, isUnprefixedTwin } from '../parser/routeTwins';
 import { collectComposableNavTargets, reclassifyMobileScreens } from '../parser/mobileScreenReclassifier';
 import { nextAppRouterRoots, isNextAppRouterComponent } from '../parser/mobile/nextAppRouterComponents';
 import { isTestPath, isVendoredPath } from '../parser/testPathFilter';
@@ -1588,14 +1589,16 @@ export class SyncOrchestrator {
                 const handlerKey = `${r.method}::${r.handlerName}::${r.filePath}`;
                 const anchoredTwin = handlerKeyToApiId.get(handlerKey) ?? routeKeyToApiId.get(`${r.method}::${r.path}::${r.filePath}`);
                 const anchored = anchoredTwin ? apiIndex[anchoredTwin] : undefined;
-                if (anchored && anchored.filePath !== r.filePath && anchored.route === r.path) continue;
+                // F52: `/api/products/` and `/api/products` are one route.
+                if (anchored && anchored.filePath !== r.filePath && sameRoutePath(anchored.route, r.path)) continue;
 
                 // (a) Unprefixed-twin drop — same handler+file+method with a
-                // shorter route the cross-file emission supersedes.
+                // shorter route the cross-file emission supersedes (F52: also
+                // the bare `/` of a route on the group's own path).
                 const handlerTwin = handlerKeyToApiId.get(handlerKey);
                 if (handlerTwin) {
                     const twinApi = apiIndex[handlerTwin];
-                    if (twinApi && (r.path.endsWith(twinApi.route) || r.path === twinApi.route)) {
+                    if (twinApi && isUnprefixedTwin(r.path, r.relPath, twinApi.route)) {
                         dropApi(handlerTwin);
                     }
                 }
@@ -2831,11 +2834,11 @@ export class SyncOrchestrator {
                             const handlerKey = `${r.method}::${r.handlerName}::${r.filePath}`;
                             const anchoredId = handlerKeyToApiId.get(handlerKey) ?? routeKeyToApiId.get(`${r.method}::${r.path}::${r.filePath}`);
                             const anchored = anchoredId ? this.store.getWorking().apiIndex[anchoredId] : undefined;
-                            if (anchored && anchored.filePath !== r.filePath && anchored.route === r.path) continue;
+                            if (anchored && anchored.filePath !== r.filePath && sameRoutePath(anchored.route, r.path)) continue;
                             const twinId = handlerKeyToApiId.get(handlerKey);
                             if (twinId && twinId !== apiId) {
                                 const twin = this.store.getWorking().apiIndex[twinId];
-                                if (twin && (r.path.endsWith(twin.route) || r.path === twin.route)) {
+                                if (twin && isUnprefixedTwin(r.path, r.relPath, twin.route)) {
                                     this.store.removeWorkingApi(twinId);
                                 }
                             }

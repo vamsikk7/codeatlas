@@ -34,6 +34,9 @@ export interface WorkspaceRoute {
     /** Absolute byte offset of the route call inside `filePath`'s source. */
     sourceOffset: number;
     filePath: string;
+    /** F52: the path as written at the call site, before any prefix
+     *  (`""` or `/` for a route on the group's own path). */
+    relPath?: string;
 }
 
 export interface RouterFunctionDecl {
@@ -138,6 +141,7 @@ export class WorkspaceRouterTracker {
                             handlerName: named,
                             sourceOffset: route.sourceOffset,
                             filePath: route.filePath,
+                            relPath: route.path,
                         });
                     }
                 }

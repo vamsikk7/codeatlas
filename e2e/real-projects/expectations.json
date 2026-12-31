@@ -61,7 +61,7 @@
   },
   "go-fiber": {
     "minAnonymousResolutionRate": 0.77,
-    "minApiCount": 328,
+    "minApiCount": 312,
     "minFeatureClusters": 137,
     "minFileCount": 411,
     "minFileGraphs": 411,
@@ -70,9 +70,9 @@
     "minGraphCount": 2540,
     "minMicroservices": 86,
     "minMobileItemCount": 10,
-    "minRouteApiCount": 318,
+    "minRouteApiCount": 302,
     "minSequenceGraphs": 384,
-    "notes": "lowered 2026-12-30 for F49/F50: duplicate router-file copies and 5 wrong routes removed; per-entry evidence in BASELINE-NOTES.md"
+    "notes": "lowered 2026-12-30 for F49/F50 (duplicate router-file copies, 5 wrong routes) and 2026-12-31 for F52 (16 second listings of group-root routes); per-entry evidence in BASELINE-NOTES.md"
   },
   "go-gin": {
     "minAnonymousResolutionRate": 1,

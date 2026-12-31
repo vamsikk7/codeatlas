@@ -30,12 +30,16 @@
  *   3  Go route handlers are the call's last argument (the first for Echo), so
  *      middleware no longer names or hides the handler (F49); the cross-file
  *      router tracker no longer keeps a router-file copy of a route already
- *      anchored on its handler's file (F50).
+ *      anchored on its handler's file (F50). Released in 9.4.1.
+ *   4  A Go or Kotlin route on a router group's own path (`g.Get("", h)`,
+ *      `g.Get("/", h)`) is listed once: the per-file bare `/` and the
+ *      trailing-slash spelling are recognised as the tracker route's twins
+ *      (F52).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.
  */
-export const ANALYZER_VERSION = 3;
+export const ANALYZER_VERSION = 4;
 
 /** Key of the stamp in the `settings` table. `SqliteStore.clear()` wipes that
  *  table, in old builds too, so a full rebuild by any version drops the stamp. */

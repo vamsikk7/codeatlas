@@ -148,3 +148,23 @@ unprefixed copies of `/api/v1/cities/:cityID` and `/api/v1/users/:userID`, which
 was a phantom (no such route exists there; the real one is `/api/v1/auth/private` in docker-mariadb-clean-arch,
 unchanged). Duplicate entries across go-fiber fall from 94 to 22. Handlers now named correctly include
 `Logout`, `GetUser`, `UpdateUser`, `DeleteUser`, `CreateProduct`, `DeleteProduct`, `SendVerification`, `GeoLocation`.
+
+## 2026-12-31: go-fiber floors lowered for F52 (group-root routes listed twice)
+
+F52: a Go route on a router group's own path was listed twice. With the group passed into the handler file and
+`cityRoute.Get("", h)`, the per-file record was the bare `/` next to the tracker's `/api/v1/cities`; with the group
+defined in the router file and `product.Get("/", h)`, the two records were `/api/products/` and `/api/products`. The
+twin check now ignores a trailing slash and treats a bare `/` as a twin only when the tracker route was itself
+registered on the group's own path (a handler really registered at `/` and again under a group keeps both).
+`ANALYZER_VERSION` 4.
+
+go-gin, go-echo, go-chi, kotlin-ktor and kotlin-android are identical entry for entry. go-fiber against `ce3b07a`
+(16 removed, 0 added; each removed entry with its surviving twin in the maintainers' evidence file
+`go-fiber-f52-2026-12-31.txt`):
+
+| Metric | Before | After | Why |
+|---|---|---|---|
+| Entry points | 328 | 312 | 11 trailing-slash spellings (`/api/`, `/api/products/`, … in auth-jwt, auth-docker-postgres-jwt, jwt, oauth2-google) whose slash-less route remains; 5 bare `/` records in docker-mariadb-clean-arch whose prefixed route remains (`/api/v1`, `/api/v1/cities` ×2, `/api/v1/users` ×2; one `Get("")`/`Post("")` each in the source) |
+| Route APIs | 318 | 302 | the same 16 |
+
+Every other go-fiber metric is unchanged or higher (graphs 2553, sequence graphs 386).
