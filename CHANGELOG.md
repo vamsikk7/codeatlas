@@ -4,6 +4,11 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+## [9.4.2] - 2026-12-31
+
+Ships with `@codeatlas/mcp@5.4.3`. The MCP server answers at once on large workspaces; a Go route on a router group's
+own path is listed once, and more Go routes open their handler.
+
 ### Fixed
 
 - **The MCP server answers at once on a large workspace.** It used to answer an MCP client only after building its
@@ -55,7 +60,7 @@ extension, and fixes Go routes, multi-repo cards and API Testing navigation.
 ### Known issues
 
 - A Go route on a router group's own path (`users.Get("", h.List)` or `users.Get("/", h.List)`) is still listed
-  twice: with the group prefix, and again as `/` or with a trailing slash. Fixed after 9.4.1 (see Unreleased).
+  twice: with the group prefix, and again as `/` or with a trailing slash. Fixed in 9.4.2.
 
 ## [9.4.0] - 2026-12-30
 

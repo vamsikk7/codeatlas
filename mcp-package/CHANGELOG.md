@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 5.4.3 - 2026-12-31
+
+Pairs with `codeatlas-live@9.4.2`. An index built by an earlier version is rebuilt once on start; with this release
+the server answers while it does.
 
 ### Fixed
 
