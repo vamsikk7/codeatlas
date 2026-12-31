@@ -4,6 +4,17 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+## [9.4.4] - 2026-12-31
+
+Ships with `@codeatlas/mcp@5.4.5`. Documentation and listing only; no code changes.
+
+### Changed
+
+- **README and listing.** The README opens with what CodeAtlas is, the three ways to try it (`npx -y @codeatlas/mcp
+  setup` for your AI agent, `npx -y @codeatlas/mcp . --browser`, the editor extension) and a current screenshot,
+  instead of the v6.0 notes and the May demo video. Issues link to this repository. The extension's description and
+  keywords (30, down from 42) describe it as it is now: a live map of your codebase for you and your AI agent.
+
 ## [9.4.3] - 2026-12-31
 
 Ships with `@codeatlas/mcp@5.4.4`, which no longer sets up MCP clients when it is run through npx.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 5.4.5 - 2026-12-31
+
+Pairs with `codeatlas-live@9.4.4`. Documentation and package metadata only; no code changes.
+
+### Changed
+
+- **npm page.** The README starts with `npx -y @codeatlas/mcp setup` (what it writes, `doctor`, `teardown`, the
+  one-client commands) instead of `npm install --save-dev` and the v2/v3 notes. The package description is shorter
+  and no longer lists Antigravity as a client it sets up; the keywords name the clients, the diagrams and what the
+  tools answer (28, replacing generic ones such as "cloud" and "monitoring").
+
 ## 5.4.4 - 2026-12-31
 
 Pairs with `codeatlas-live@9.4.3`.

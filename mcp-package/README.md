@@ -1,15 +1,36 @@
 # @codeatlas/mcp
 
-> **Live codebase architecture and AI code review for any MCP-compatible LLM client.**
-> 40 tools + 8 resources expose routes, sequences, dependency graphs, diffs, impact analysis, architecture violations, full SQL access, and AI-driven review findings over your workspace — so the model gets structured answers instead of grepping through files.
+**A live map of your codebase for your AI agent.** An MCP server with 40 tools that list routes, trace call paths,
+show the impact of a change and query the index with read-only SQL, so Claude Code, Codex, Cursor, VS Code, Claude
+Desktop, Gemini CLI and Continue get structured answers instead of grepping files. Plus architecture diagrams in
+your browser. Runs on your machine: no account, no analytics, no server of ours. Free and open source (Apache 2.0).
 
-Works with **Claude Code, Cursor, VS Code Copilot, Codex CLI, Gemini CLI, Antigravity, Continue** — anything that speaks the Model Context Protocol.
+[Website](https://www.codeatlas.live) · [Docs](https://www.codeatlas.live/docs/mcp) ·
+[Tools reference](https://www.codeatlas.live/docs/mcp/tools) · [GitHub](https://github.com/vamsikk7/codeatlas) ·
+[For AI assistants](https://www.codeatlas.live/llms-full.txt)
 
-**New in v3** — **zero-config install**. `npm install --save-dev @codeatlas/mcp` inside your repo writes the MCP server entry into every detected client (Claude Desktop, Cursor, Claude Code, Codex, Gemini, VS Code Copilot Chat, Continue) AND starts a per-OS daemon (launchd / systemd / Task Scheduler) so the browser surface + the MCP index stay live as you edit. No manual JSON editing, no `npx` chaining, no daemon-mgmt — one command and it's running.
+![CodeAtlas sequence diagram for POST /v1/users: the auth and validate middleware, the route, the controller and the user service](https://www.codeatlas.live/product/sequence.png)
 
-**Also in v2** — AI code review tools: run a review with `run_review`, list findings with `list_ai_findings`, ask "what's wrong with auth?" with `search_ai_findings`, then ask for a one-shot context bundle to fix the issue with `review_and_fix_pack`. Findings are grounded in source quotes the model has to copy verbatim — no invented issues.
+## Quick start
 
----
+In your repository:
+
+```bash
+npx -y @codeatlas/mcp setup
+```
+
+It adds CodeAtlas to each MCP client it finds (Claude Code for this repository, Codex CLI, VS Code, Cursor, Claude
+Desktop, Gemini CLI, Continue) and starts a small background service (launchd, systemd or Task Scheduler) that keeps
+the index fresh and serves the diagrams on localhost. Restart your MCP clients to pick it up.
+
+- `npx -y @codeatlas/mcp doctor` shows each client and what was written.
+- `npx -y @codeatlas/mcp teardown` stops the service.
+- `npx -y @codeatlas/mcp . --browser` opens the diagrams without setting anything up.
+- One client by hand: `claude mcp add codeatlas -- npx -y @codeatlas/mcp "$(pwd)"` or
+  `codex mcp add codeatlas -- npx -y @codeatlas/mcp "$(pwd)"`. Other clients: see [Manual setup](#manual-setup-no-auto-config).
+
+Running the package through `npx` for anything other than `setup` changes no settings (from 5.4.4). Installing it
+in a repository with `npm install --save-dev @codeatlas/mcp` runs the same setup automatically.
 
 ## Why it matters: token economics
 
@@ -29,30 +50,13 @@ All numbers below are **measured live** against the [Node Express RealWorld exam
 | "Find architectural violations" (9 issues in 6 rules) | `list_architecture_violations` | **817** | ~17× |
 | Diff summary | `get_diff_summary` | **28** | >500× vs raw git output |
 
-Ratios scale with codebase size — on a 100k-LOC monorepo the absolute savings are dramatic. The **5–200× claim is verified in production**.
+Ratios grow with codebase size. Method and more measurements: https://www.codeatlas.live/research
 
 A 2.7B-class model with a 16K context window can answer *"what handles this route?"* or *"what breaks if I change X?"* on a 1k-file codebase using **one MCP call instead of dozens of file reads.** The retrieval problem moves from the LLM to the framework.
 
 ---
 
-## Quick start — one command
-
-Install **inside your repo** (not globally — see below for why):
-
-```bash
-cd /path/to/your/repo
-npm install --save-dev @codeatlas/mcp
-```
-
-That's it. The postinstall hook auto-wires every MCP client it finds on your machine and starts a per-workspace daemon. (Only for an explicit `npm install` or `npm ci`: from 5.4.4, running the package through `npx` never changes your settings; `npx -y @codeatlas/mcp setup` is the explicit one-step setup.) Within seconds:
-
-- 🟢 **MCP server is live** — Claude Code / Cursor / Codex CLI / Gemini CLI / Copilot Chat / Continue / Claude Desktop all get a `codeatlas` server entry pointing at your repo.
-- 🟢 **Browser surface is up** at **http://localhost:7742** — interactive system-design / sequence / file / flow diagrams of your code, updated live as you edit.
-- 🟢 **Daemon keeps the index fresh** — a background process (per-OS: launchd / systemd / Task Scheduler) watches your files and rebuilds the relevant graphs on save. No stale answers when the LLM queries you.
-
-Restart whichever MCP clients you use — they'll pick up the new server entry on next session.
-
-### Why local-install only?
+## Installing with npm: local only
 
 Each install is bound to ONE workspace. Global installs (`npm i -g`) are blocked because the configured MCP server, the daemon, and the browser URL all point at a specific path. Installing inside your repo makes that path implicit + auto-discoverable. Re-run `npm install` inside another repo to set up that one too — they coexist (different ports, different daemons).
 

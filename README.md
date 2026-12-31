@@ -1,49 +1,51 @@
-# CodeAtlas — Architecture Diagrams and AI Code Review for Any Codebase
+# CodeAtlas
 
-> **A zoomable structural map of your codebase — like Google Maps for code.**
-> Auto-generated architecture diagrams, API sequence flows, dependency graphs, and AI code review for 30+ frameworks across 14 languages.
+**A live map of your codebase, for you and your AI agent.** Architecture diagrams in your browser, and an MCP
+server with 40 tools that Claude Code, Codex, Cursor and VS Code can query instead of grepping files. Runs on your
+machine: no account, no analytics, no server of ours. Free and open source (Apache 2.0).
 
-Navigate from service topology down to a single function. Live differential rendering highlights exactly what changed and where it ripples — across every layer, automatically.
+[Website](https://www.codeatlas.live) · [Docs](https://www.codeatlas.live/docs) ·
+[Open VSX](https://open-vsx.org/extension/codeatlaslive/codeatlas-live) ·
+[npm](https://www.npmjs.com/package/@codeatlas/mcp) · [For AI assistants](https://www.codeatlas.live/llms-full.txt)
 
-**New in v6.0** — AI code review built on the same six-layer structure. Every route, job, and background task gets reviewed individually, and each finding is tagged to the exact layer it belongs to. Bring your own LLM (OpenRouter, OpenAI, Anthropic, or Ollama for fully local) or use the MCP server to drive it from your AI coding assistant.
+![CodeAtlas system design view of node-express-boilerplate: one Express app with 15 HTTP routes, storing data in MongoDB](https://www.codeatlas.live/product/system-design.png)
 
-**Works with:** Express, NestJS, Next.js, React, Django, FastAPI, Flask, Spring Boot, Laravel, Rails, Gin, Actix, ASP.NET, and 20+ more frameworks. Supports JavaScript, TypeScript, Python, Java, Kotlin, Go, Rust, C#, PHP, Ruby, Swift, C/C++.
+## Try it
 
----
+**For your AI agent.** In your repository:
 
-## How It Works
+```bash
+npx -y @codeatlas/mcp setup
+```
 
-Install the extension. CodeAtlas **auto-scans your workspace on launch** and builds interactive architecture diagrams — no setup required.
+It adds CodeAtlas to each AI tool it finds (Claude Code, Codex CLI, Cursor, VS Code, Claude Desktop, Gemini CLI,
+Continue) and starts a small background service that keeps the index fresh. `npx -y @codeatlas/mcp doctor` shows
+what it wrote; `npx -y @codeatlas/mcp teardown` stops the service.
 
-**View diagrams in your browser** at `http://localhost:7742` for the best experience — full screen, multi-monitor, DevTools access.
+**In your browser, nothing to install.** In your repository:
 
-<div align="center">
+```bash
+npx -y @codeatlas/mcp . --browser
+```
 
-<video width="100%" controls>
-  <source src="https://github.com/vamsikk7/codeatlas-live-issues/raw/main/videos/demo-yc-may-export.mp4" type="video/mp4">
-  ▶ <a href="https://github.com/vamsikk7/codeatlas-live-issues/raw/main/videos/demo-yc-may-export.mp4">Watch the 2-minute demo</a>
-</video>
+It indexes the folder into `.codeatlas-sa/` and opens the diagrams on localhost.
 
-</div>
+**In your editor.** Install **CodeAtlas** from [Open VSX](https://open-vsx.org/extension/codeatlaslive/codeatlas-live)
+in VS Code, Cursor, Windsurf or VSCodium. It indexes the workspace on launch; run **CodeAtlas: Open in Browser**.
 
-<div align="center">
-<img src="https://raw.githubusercontent.com/vamsikk7/codeatlas-live-issues/main/docs/diagrams/carousel.gif" alt="Continuous carousel: L1 System Design, L2 Feature Areas, L3 Sequence, L4 File, L5 Flow, Diff Colors" width="100%"/>
-</div>
+## What you get
 
-<div align="center">
-<img src="https://raw.githubusercontent.com/vamsikk7/codeatlas-live-issues/main/docs/diagrams/layer-overview.png" alt="5 diagram layers: System Design, Feature Areas, Sequence, File, Flow" width="100%"/>
-</div>
+- **System design:** the services and databases, read from the code.
+- **Every route,** grouped by feature, with auth and middleware marked.
+- **A request, step by step:** the sequence of middleware, controller and services behind each route.
+- **Inside a function:** its branches and loops as a flowchart, and each file's dependencies.
+- **What changed:** save a file and new or changed parts are marked on every layer.
+- **API testing:** call any detected route, chain requests, import OpenAPI or Postman collections.
+- **For your agent:** 40 MCP tools to list routes, trace call paths, see the impact of a change and query the index
+  with read-only SQL.
+- **14 languages parsed;** 12 of them, with 39 frameworks, are tested on 43 open-source projects before every release.
 
----
-
-## Getting Started
-
-1. **Install** from Open VSX or the VS Code Marketplace
-2. **Diagrams build automatically** on extension launch — no manual step needed
-3. **Click "Open in Browser"** in the welcome panel or run `CodeAtlas: Open in Browser`
-4. Navigate: click any node to drill deeper through all 5 layers
-
-> No account, no sign-in, no server: everything runs on your machine. (From 9.4.0. Open VSX has 9.4.3 and npm has `@codeatlas/mcp` 5.4.4. The VS Code Marketplace still offers 9.3.0, which asks you to sign in to view diagrams in the browser.)
+## In the editor
 
 ### Browser UI
 
@@ -547,7 +549,7 @@ Every release is validated against 29 real-world framework repos covering Expres
 
 ## Feedback & Support
 
-- Report issues: [GitHub Issues](https://github.com/vamsikk7/codeatlas-live-issues/issues)
+- Report issues: [GitHub Issues](https://github.com/vamsikk7/codeatlas/issues)
 - Documentation: [codeatlas.live](https://codeatlas.live)
 
 ---
