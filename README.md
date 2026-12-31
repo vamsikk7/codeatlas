@@ -442,11 +442,11 @@ Then your client configs become `command: codeatlas-mcp` with no args — worksp
 
 ### Self-init: no VS Code required
 
-The MCP server bootstraps the snapshot itself when launched against a workspace that has no `.codeatlas/state.db` yet — scans the workspace, classifies it as a codebase (or returns `status: 'not_a_codebase'` for docs-only / empty dirs), runs the full indexing pipeline, and starts a file watcher to keep state current. **You can register the MCP server against a brand-new repo and the LLM gets working answers within seconds — no VS Code launch required.**
+The MCP server bootstraps the snapshot itself when launched against a workspace that has no index of its own yet (`.codeatlas-sa/state.db`) — scans the workspace, classifies it as a codebase (or returns `status: 'not_a_codebase'` for docs-only / empty dirs), runs the full indexing pipeline, and starts a file watcher to keep state current. **You can register the MCP server against a brand-new repo and the LLM gets working answers within seconds — no VS Code launch required.**
 
 ### Concurrent VS Code + MCP
 
-When both run on the same workspace, MCP wins write ownership. The extension watches for `.codeatlas/.mcp-preempt`, yields its lock when an MCP process requests it, disables auto-update for the session, and shows a recovery toast. Close+reopen the workspace once the MCP process exits to reclaim writes. No silent races on `state.db`.
+The extension and the MCP server can run on the same workspace at the same time. Each keeps its own index (`.codeatlas/` for the extension, `.codeatlas-sa/` for the MCP server) with its own write lock, so neither waits for or blocks the other. In a multi-repo folder where the server has no index of its own, it reads the running extension's index read-only instead of building a second one. Only a server started with `--storage-dir .codeatlas` shares the extension's index: the extension then releases its lock (it watches `.codeatlas/.mcp-preempt`), turns auto-update off, and takes the lock back by itself when that server exits. No silent races on `state.db`.
 
 ---
 

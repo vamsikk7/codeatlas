@@ -681,7 +681,7 @@ Then your client configs become `command: codeatlas-mcp` with no args — worksp
 
 ## Running alongside the VS Code extension
 
-When both the [CodeAtlas VS Code extension](https://marketplace.visualstudio.com/items?itemName=codeatlaslive.codeatlas-live) or [VSCodium](https://open-vsx.org/extension/codeatlaslive/codeatlas-live) and an MCP server target the same workspace, **MCP wins write ownership**. The extension watches for `.codeatlas/.mcp-preempt`, yields its lock when an MCP process requests it, disables auto-update for the session, and surfaces a recovery toast. Close + reopen the workspace once the MCP process exits to reclaim writes. No silent races on `state.db`.
+The [CodeAtlas extension](https://open-vsx.org/extension/codeatlaslive/codeatlas-live) and this server can run on the same workspace at the same time. Each keeps its own index (`.codeatlas/` for the extension, `.codeatlas-sa/` for the server) with its own write lock, so neither waits for or blocks the other. In a multi-repo folder where the server has no index of its own, it reads the running extension's index read-only instead of building a second one. Only `--storage-dir .codeatlas` makes the server share the extension's index: the extension then releases its lock, turns auto-update off, and takes the lock back by itself when the server exits. No silent races on `state.db`.
 
 ---
 
@@ -725,7 +725,7 @@ Two options:
 
 - **Your code stays local.** All indexing and queries run on your machine; no source is uploaded.
 - **No analytics.** From 5.4.0 the server has no usage analytics at all: no events, no opt-in, no keys. CodeAtlas is open source and fully local. (5.3.0 and earlier sent anonymous usage events unless you set `CODEATLAS_TELEMETRY=0` or `DO_NOT_TRACK=1`.)
-- **Sensitive data scrubbed.** Passwords, tokens, and connection strings are redacted before being written to `.codeatlas/state.db`.
+- **Sensitive data scrubbed.** Passwords, tokens, and connection strings are redacted before being written to the index (`.codeatlas-sa/state.db`).
 - **Path-traversal-safe.** Every file lookup is validated against the workspace boundary.
 - **Read-only SQL.** `query_snapshot` enforces SELECT-only access — no mutations, no shell-out.
 
