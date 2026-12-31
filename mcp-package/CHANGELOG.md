@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.4.2 - 2026-12-31
+
+Pairs with `codeatlas-live@9.4.1`.
+
+### Fixed
+
+- **Go routes with middleware name their real handler.** In Fiber, Gin and Chi the handler is the route call's last
+  argument (`app.Post("/logout", middleware.Protected(), h.Logout)` → `Logout`), in Echo the first; before, such
+  routes were anonymous or named after the middleware or the enclosing function. Go routes registered through
+  router groups are no longer listed twice. An index built by an earlier version is rebuilt once on start.
+- **Editing a handler file keeps its routes, and deleting a route removes it.** For Go and Rails routes shown on
+  their handler's file, a route belongs to the file that registers it: editing the handler file no longer drops the
+  route until the router file is touched, and deleting the route line no longer leaves it behind.
+- **Multi-repo System Design cards (`--browser`) show each repo's framework and route count**, and API Testing has
+  a Home button.
+
 ## 5.4.1 - 2026-12-30
 
 Pairs with `codeatlas-live@9.4.0` (the extension is unchanged). Fixes the two known issues of 5.4.0.

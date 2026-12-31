@@ -4,6 +4,11 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+## [9.4.1] - 2026-12-31
+
+Ships with `@codeatlas/mcp@5.4.2`. Brings the two MCP setup and index fixes of `@codeatlas/mcp` 5.4.1 to the
+extension, and fixes Go routes, multi-repo cards and API Testing navigation.
+
 ### Fixed
 
 - **API Testing has a Home button** (⌂), like every other view, and no longer shows a leftover "Phase 3 · chain
@@ -16,16 +21,15 @@ All notable changes to the CodeAtlas extension are documented here.
 - **Editing a handler file keeps its routes, and deleting a route removes it.** For Go and Rails routes shown on
   their handler's file, a route belongs to the file that registers it: editing the handler file no longer drops the
   route until the router file is touched, and deleting the route line no longer leaves it behind.
-
-- **`npx @codeatlas/mcp setup` configures Claude Code, Codex CLI and VS Code where they read it** (already in
-  `@codeatlas/mcp` 5.4.1 on npm). Claude Code gets
+- **`npx @codeatlas/mcp setup` configures Claude Code, Codex CLI and VS Code where they read it** (first shipped in
+  `@codeatlas/mcp` 5.4.1). Claude Code gets
   its entry through its own `claude mcp add`, for this repository only (a project `.mcp.json` when the `claude` CLI
   is not installed). Codex gets a `[mcp_servers.codeatlas]` table in `~/.codex/config.toml`. VS Code gets the
   repository's `.vscode/mcp.json`. Before, the entries went to `~/.claude/settings.json`, `~/.codex/config.json` and
   `github.copilot.chat.mcpServers` in settings.json, which those clients do not read. Entries left there by earlier
   versions are ignored by the clients and can be deleted. The VS Code file names the repository as
   `${workspaceFolder}`, so it can be committed; without the `claude` CLI, setup prints the command to run.
-- **The MCP server builds its own index when VS Code is closed** (already in `@codeatlas/mcp` 5.4.1 on npm). In a folder the extension has indexed, the server
+- **The MCP server builds its own index when VS Code is closed** (first shipped in `@codeatlas/mcp` 5.4.1). In a folder the extension has indexed, the server
   used to read the extension's index read-only whenever it had none of its own, even with VS Code closed, so it could
   serve an old index indefinitely. It now borrows that index only while the extension is running.
 
@@ -102,7 +106,7 @@ calls home. Routes now read as the URLs your server actually answers.
   re-attach to the new one.
 - **The minimum VS Code stays 1.85.**
 
-### Known issues (fixed in `@codeatlas/mcp` 5.4.1 on npm, 2026-12-30; the extension gets the fixes in 9.4.1)
+### Known issues (fixed in `@codeatlas/mcp` 5.4.1, 2026-12-30, and in the extension in 9.4.1, 2026-12-31)
 
 - `npx @codeatlas/mcp setup` (and the automatic setup on `npm install`) writes the entries for Claude Code, Codex CLI
   and VS Code Copilot Chat to files those clients do not read. Use `claude mcp add codeatlas -- npx -y

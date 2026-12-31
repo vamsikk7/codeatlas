@@ -10,15 +10,15 @@ LLM provider, (2) the PR watcher, which talks to GitHub with your token, and
 (3) the optional overlay that reads your own Sentry project. All are off until
 you set them up.
 
-Last updated: 2026-12-30. **This describes extension 9.4.0 (Open VSX) and @codeatlas/mcp
-5.4.1 (npm), both released on 2026-12-30.** In the earlier 9.3.0 / 5.3.0, telemetry is on by
+Last updated: 2026-12-31. **This describes extension 9.4.1 (Open VSX) and @codeatlas/mcp
+5.4.2 (npm), both released on 2026-12-31.** In the earlier 9.3.0 / 5.3.0, telemetry is on by
 default (turn it off with `CODEATLAS_TELEMETRY=0`, `DO_NOT_TRACK=1`, or VS Code's
 `"telemetry.telemetryLevel": "off"`), the browser view asks you to sign in, and once
 you are signed in its analytics events also carry your CodeAtlas user ID, email and
 name.
 From 9.4.0, sign-in, accounts, every account identifier and all analytics code
-are gone. The VS Code Marketplace still offers 9.3.0; Open VSX has 9.4.0 and npm
-has 5.4.1.
+are gone. The VS Code Marketplace still offers 9.3.0; Open VSX has 9.4.1 and npm
+has 5.4.2.
 
 ## Verify this yourself
 
