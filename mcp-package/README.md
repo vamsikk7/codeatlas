@@ -737,9 +737,10 @@ Two options:
 
 ## Links
 
-- **Issues / feature requests:** https://github.com/vamsikk7/codeatlas-live-issues/issues
-- **Website:** https://codeatlas.live
-- **Marketplace:** https://openvsx.org/extension/codeatlaslive/codeatlas-live
+- **Issues / feature requests:** https://github.com/vamsikk7/codeatlas/issues
+- **Website:** https://www.codeatlas.live
+- **VS Code Marketplace:** https://marketplace.visualstudio.com/items?itemName=codeatlaslive.codeatlas-live
+- **Open VSX:** https://open-vsx.org/extension/codeatlaslive/codeatlas-live
 - **Docs:** https://www.codeatlas.live/docs/mcp/tools
 ---
 

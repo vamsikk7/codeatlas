@@ -17,8 +17,8 @@ default (turn it off with `CODEATLAS_TELEMETRY=0`, `DO_NOT_TRACK=1`, or VS Code'
 you are signed in its analytics events also carry your CodeAtlas user ID, email and
 name.
 From 9.4.0, sign-in, accounts, every account identifier and all analytics code
-are gone. The VS Code Marketplace still offers 9.3.0; Open VSX has 9.4.5 and npm
-has 5.4.6.
+are gone. The VS Code Marketplace, Open VSX and npm all offer the 9.4 line; if you
+still have 9.3.0 or earlier, update.
 
 ## Verify this yourself
 

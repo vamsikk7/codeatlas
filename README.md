@@ -502,9 +502,8 @@ The extension and the MCP server can run on the same workspace at the same time.
 CodeAtlas has no usage analytics and no crash reporting, and no setting turns any
 on. It is open source and fully local: nothing about you or your code is sent
 anywhere unless you connect a service yourself (your LLM provider, GitHub for the
-PR watcher, or your own Sentry project for the error overlay). The older 9.3.0,
-still offered on the VS Code Marketplace, sends anonymous usage events unless you
-opt out; see [PRIVACY.md](PRIVACY.md).
+PR watcher, or your own Sentry project for the error overlay). Versions up to 9.3.0
+sent anonymous usage events unless you opted out; see [PRIVACY.md](PRIVACY.md).
 
 ---
 
