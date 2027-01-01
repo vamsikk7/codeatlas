@@ -157,7 +157,7 @@
     "minFileGraphs": 50,
     "minFlowGraphs": 56,
     "minFlowGraphsWithDecision": 24,
-    "minGraphCount": 133,
+    "minGraphCount": 131,
     "minMicroservices": 1,
     "minMobileItemCount": 0,
     "minRouteApiCount": 16,

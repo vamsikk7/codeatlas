@@ -15,6 +15,7 @@
 import type { Snapshot, ApiRecord, FeatureCluster, DiagramGraph, GraphNode, HealthReport } from '../core/graph/graphTypes';
 import { unifiedDiffWindow } from '../core/diff/lineDiff';
 import { importedModuleFiles } from '../core/analysis/moduleImports';
+import { resolveImportPath } from '../core/graph/callGraphResolver';
 
 // ─── Entry-point catalogue ──────────────────────────────────────────────────
 
@@ -541,39 +542,155 @@ export function getDiffSummary(snapshot: Snapshot, baseline: Snapshot): DiffSumm
  * Given a file (and optionally a function within it), list every entry point
  * whose handler / call chain reaches it. The inverse of `getEntryPointPack` —
  * useful for "if I touch this, what gets affected?" questions.
+ *
+ * F60 (2027-01-01): an entry point is affected when
+ *  - its handler is the named function, or lives in the file (`reachedBy: 'handler'`);
+ *  - its handler reaches the file's functions (or the named function) through the call graph
+ *    (`reachedBy: 'call-graph'`, with `via`: the shortest chain, handler first);
+ *  - a middleware on its route is in the file, or reaches the change through the call graph (`'middleware'`;
+ *    the middleware is found through the route file's import of its name);
+ *  - for a whole-file question only: its sequence diagram has a participant in the file (`'sequence'`).
+ * Before F60 only sequence participants counted, so a service reached through a barrel module
+ * (`const { tokenService } = require('../services')`) affected nothing, and `functionName` widened
+ * the match (any participant in the file, or one labelled with the name) instead of narrowing it.
  */
-export interface ImpactOfChange {
-    entryPoints: EntryPointSummary[];
-    /** The seq graphs that contain the changed file/function as a participant. */
-    affectedSequenceIds: string[];
+export interface ImpactEntryPoint extends EntryPointSummary {
+    reachedBy: 'handler' | 'middleware' | 'call-graph' | 'sequence';
+    /** For `call-graph` and `middleware`: call-graph keys (`file::function`) from the handler or middleware to the change. */
+    via?: string[];
 }
 
-export function getImpactOfChange(snapshot: Snapshot, filePath: string, functionName?: string): ImpactOfChange {
-    const affectedSequenceIds: string[] = [];
-    const apis = Object.values(snapshot.apiIndex ?? {});
-    const matchedEntryPoints: EntryPointSummary[] = [];
+export interface ImpactOfChange {
+    entryPoints: ImpactEntryPoint[];
+    /** The seq graphs of the affected entry points. */
+    affectedSequenceIds: string[];
+    /** The call-graph functions the question names (the file's functions, or the one named). */
+    changedFunctions: string[];
+}
 
-    for (const a of apis) {
-        const seqId = `sequence:${a.filePath}:${a.handlerName}`;
-        const seq = snapshot.graphs?.[seqId];
-        if (!seq) continue;
-        const containsFile = seq.nodes.some((n) =>
-            n.type === 'participant' &&
-            (n.anchor?.filePath === filePath ||
-                (functionName && n.label === functionName)));
-        if (containsFile) {
-            affectedSequenceIds.push(seqId);
-            matchedEntryPoints.push({
-                apiId: a.apiId,
-                method: a.method,
-                route: a.route,
-                handlerName: a.handlerName,
-                filePath: a.filePath,
-                auth: a.meta?.auth,
-            });
+/** Call-graph depth for the reverse walk; deep enough for controller → service → repository → helper chains. */
+const IMPACT_MAX_DEPTH = 12;
+
+export function getImpactOfChange(snapshot: Snapshot, filePath: string, functionName?: string): ImpactOfChange {
+    const fnMatches = (name: string) =>
+        !functionName || name === functionName || name.endsWith(`.${functionName}`) || name.endsWith(`#${functionName}`);
+    const keyOf = (fp: string, fn: string) => `${fp}::${fn}`;
+    const splitKey = (key: string) => {
+        const i = key.lastIndexOf('::');
+        return { file: key.slice(0, i), fn: key.slice(i + 2) };
+    };
+
+    // Reverse adjacency from `calls` (the stored `calledBy` is not relied on).
+    const nodes = snapshot.callGraph?.nodes ?? {};
+    const callers = new Map<string, string[]>();
+    for (const [key, node] of Object.entries(nodes)) {
+        for (const callee of node.calls ?? []) {
+            let list = callers.get(callee);
+            if (!list) callers.set(callee, (list = []));
+            list.push(key);
         }
     }
-    return { entryPoints: matchedEntryPoints, affectedSequenceIds };
+    const changedFunctions = Object.values(nodes)
+        .filter((n) => n.filePath === filePath && fnMatches(n.functionName))
+        .map((n) => n.key);
+
+    // BFS from the changed functions towards their callers; `next` points one hop back towards the change.
+    const next = new Map<string, string | null>();
+    let frontier = changedFunctions;
+    for (const k of frontier) next.set(k, null);
+    for (let depth = 0; depth < IMPACT_MAX_DEPTH && frontier.length > 0; depth++) {
+        const upcoming: string[] = [];
+        for (const k of frontier) {
+            for (const caller of callers.get(k) ?? []) {
+                if (next.has(caller)) continue;
+                next.set(caller, k);
+                upcoming.push(caller);
+            }
+        }
+        frontier = upcoming;
+    }
+    const chainFrom = (key: string): string[] => {
+        const chain = [key];
+        for (let cur = next.get(key); cur; cur = next.get(cur)) chain.push(cur);
+        return chain;
+    };
+
+    const affectedSequenceIds: string[] = [];
+    const entryPoints: ImpactEntryPoint[] = [];
+    for (const a of Object.values(snapshot.apiIndex ?? {})) {
+        const seqId = `sequence:${a.filePath}:${a.handlerName}`;
+        const seq = snapshot.graphs?.[seqId];
+        // The handler: the registration's own name, plus the participants the sequence anchors to a symbol
+        // (the controller function a route file points at).
+        const handlers = new Set<string>();
+        if (a.handlerName) handlers.add(keyOf(a.filePath, a.handlerName));
+        for (const n of seq?.nodes ?? []) {
+            const anchor = n.anchor as { filePath?: string; symbol?: string; fallback?: boolean } | undefined;
+            if (n.type === 'participant' && anchor?.filePath && anchor.symbol && !anchor.fallback) {
+                handlers.add(keyOf(anchor.filePath, anchor.symbol));
+            }
+        }
+
+        let reachedBy: ImpactEntryPoint['reachedBy'] | undefined;
+        let via: string[] | undefined;
+        for (const h of handlers) {
+            const { file, fn } = splitKey(h);
+            if (file === filePath && fnMatches(fn)) { reachedBy = 'handler'; break; }
+        }
+        if (!reachedBy) {
+            for (const h of handlers) {
+                if (!next.has(h)) continue;
+                const chain = chainFrom(h);
+                if (!via || chain.length < via.length) via = chain;
+            }
+            if (via) reachedBy = 'call-graph';
+        }
+        if (!reachedBy) {
+            // Middlewares on the route (`validate(schema)`, `auth()`, `auth.required`), found through the
+            // route file's import of their first name.
+            const imports = snapshot.files?.[a.filePath]?.symbols?.imports ?? [];
+            for (const mw of a.meta?.middlewares ?? []) {
+                const [root, member] = mw.split('(')[0].split('.');
+                const imp = imports.find((i) => i.specifiers?.some((sp) => sp.local === root));
+                const mwFile = imp ? resolveImportPath(imp.source, a.filePath, snapshot.files ?? {}) : undefined;
+                if (!mwFile) continue;
+                const fnName = member ?? root;
+                const fns = snapshot.files?.[mwFile]?.symbols?.functions ?? [];
+                const fn = fns.find((f) => f.name === fnName)?.name ?? fns.find((f) => f.name.endsWith(`.${fnName}`))?.name;
+                const mwKey = fn ? keyOf(mwFile, fn) : undefined;
+                if (mwFile === filePath && (!functionName || (fn !== undefined && fnMatches(fn)))) {
+                    reachedBy = 'middleware';
+                    via = mwKey ? [mwKey] : undefined;
+                    break;
+                }
+                if (mwKey && next.has(mwKey)) {
+                    const chain = chainFrom(mwKey);
+                    if (!via || chain.length < via.length) via = chain;
+                    reachedBy = 'middleware';
+                }
+            }
+        }
+        if (!reachedBy && !functionName && seq?.nodes.some((n) => {
+            const anchor = n.anchor as { filePath?: string; fallback?: boolean } | undefined;
+            return n.type === 'participant' && anchor?.filePath === filePath && !anchor.fallback;
+        })) {
+            reachedBy = 'sequence';
+        }
+        if (!reachedBy) continue;
+
+        if (seq) affectedSequenceIds.push(seqId);
+        entryPoints.push({
+            apiId: a.apiId,
+            method: a.method,
+            route: a.route,
+            handlerName: a.handlerName,
+            filePath: a.filePath,
+            auth: a.meta?.auth,
+            reachedBy,
+            ...(via && (reachedBy === 'call-graph' || reachedBy === 'middleware') ? { via } : {}),
+        });
+    }
+    return { entryPoints, affectedSequenceIds, changedFunctions };
 }
 
 // ─── Feature pack ──────────────────────────────────────────────────────────

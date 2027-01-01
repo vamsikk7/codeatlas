@@ -65,6 +65,12 @@ export interface FileAnalysis {
     funcs: Map<string, EntityRecord>;
     vars: Map<string, EntityRecord>;
     importsByLocal: Map<string, string>;
+    /**
+     * F60: the name each import local refers to in its source module: a named import or destructured
+     * `require` gives the property (`{ tokenService }` → `tokenService`, `{ a: b }` → b → `a`); a default
+     * import gives `default`; a namespace import or a plain `require` gives `*` (the whole module object).
+     */
+    importedNameByLocal?: Map<string, string>;
     fileName: string;
 }
 
@@ -83,6 +89,7 @@ export function collectTopLevelEntities(code: string, fileName: string = 'file.j
     const ast = parseJSCached(code, fileName);
     const entities: EntityRecord[] = [];
     const importsByLocal = new Map<string, string>();
+    const importedNameByLocal = new Map<string, string>();
     const vars = new Map<string, EntityRecord>();
     const funcs = new Map<string, EntityRecord>();
 
@@ -113,7 +120,10 @@ export function collectTopLevelEntities(code: string, fileName: string = 'file.j
                         : sp.type === 'ImportNamespaceSpecifier'
                             ? '*'
                             : sp.imported?.name || 'unknown';
-                if (local) importsByLocal.set(local, source);
+                if (local) {
+                    importsByLocal.set(local, source);
+                    importedNameByLocal.set(local, imported);
+                }
                 return `${imported} as ${local}`;
             });
 
@@ -270,10 +280,14 @@ export function collectTopLevelEntities(code: string, fileName: string = 'file.j
 
                     if (d.id?.type === 'Identifier') {
                         importsByLocal.set(d.id.name, src);
+                        importedNameByLocal.set(d.id.name, '*');
                     } else if (d.id?.type === 'ObjectPattern') {
                         for (const prop of d.id.properties) {
                             if (prop.value?.type === 'Identifier') {
                                 importsByLocal.set(prop.value.name, src);
+                                const key = prop.key?.type === 'Identifier' ? prop.key.name
+                                    : prop.key?.type === 'StringLiteral' ? prop.key.value : undefined;
+                                if (key && !prop.computed) importedNameByLocal.set(prop.value.name, key);
                             }
                         }
                     }
@@ -568,6 +582,14 @@ export function collectTopLevelEntities(code: string, fileName: string = 'file.j
                         importLocalNames.has(c.object.name)
                     ) {
                         fn.usesImports!.add(c.object.name);
+                        // F60: remember which member is called (`tokenService.verifyToken()`), so the call
+                        // graph can link to that function instead of guessing the module's first one.
+                        if (!c.computed && c.property?.type === 'Identifier') {
+                            const members = (fn.memberCalls ??= new Map<string, Set<string>>());
+                            let set = members.get(c.object.name);
+                            if (!set) members.set(c.object.name, (set = new Set<string>()));
+                            set.add(c.property.name);
+                        }
                     }
                 },
                 Identifier(path: any) {
@@ -588,7 +610,116 @@ export function collectTopLevelEntities(code: string, fileName: string = 'file.j
         }
     }
 
-    return { entities, funcs, vars, importsByLocal, fileName };
+    return { entities, funcs, vars, importsByLocal, importedNameByLocal, fileName };
+}
+
+/**
+ * F60: what a module re-exports from other modules, read from its top level. Barrel files
+ * (`services/index.js`) have no functions of their own, so the call graph follows these to the real file.
+ * - `named`: export name → { source, imported }, where `imported` is the name in the source module, or `*` for
+ *   the whole module object (`module.exports.x = require('./x')`, `export * as x from './x'`).
+ * - `star`: sources re-exported whole (`export * from './x'`, `module.exports = require('./x')`).
+ */
+export interface ModuleReExports {
+    named: Map<string, { source: string; imported: string }>;
+    star: string[];
+}
+
+export function collectModuleReExports(code: string, fileName: string = 'file.js'): ModuleReExports {
+    const named = new Map<string, { source: string; imported: string }>();
+    const star: string[] = [];
+    let ast: any;
+    try {
+        ast = parseJSCached(code, fileName);
+    } catch {
+        return { named, star };
+    }
+    const requireSource = (n: any): string | undefined =>
+        n?.type === 'CallExpression' && n.callee?.type === 'Identifier' && n.callee.name === 'require' &&
+        n.arguments?.[0]?.type === 'StringLiteral' ? n.arguments[0].value : undefined;
+    // Import locals, so `import x from './x'; export { x }` and `const x = require('./x'); module.exports = { x }`
+    // count as re-exports.
+    const localImports = new Map<string, { source: string; imported: string }>();
+    const propName = (k: any): string | undefined =>
+        k?.type === 'Identifier' ? k.name : k?.type === 'StringLiteral' ? k.value : undefined;
+    const body: any[] = ast.program?.body ?? [];
+    for (const s of body) {
+        if (s.type === 'ImportDeclaration') {
+            for (const sp of s.specifiers ?? []) {
+                if (!sp.local?.name) continue;
+                const imported = sp.type === 'ImportDefaultSpecifier' ? 'default'
+                    : sp.type === 'ImportNamespaceSpecifier' ? '*' : (propName(sp.imported) ?? sp.local.name);
+                localImports.set(sp.local.name, { source: s.source.value, imported });
+            }
+        } else if (s.type === 'VariableDeclaration') {
+            for (const d of s.declarations ?? []) {
+                const src = requireSource(d.init);
+                if (!src) continue;
+                if (d.id?.type === 'Identifier') localImports.set(d.id.name, { source: src, imported: '*' });
+                else if (d.id?.type === 'ObjectPattern') {
+                    for (const p of d.id.properties ?? []) {
+                        const key = propName(p.key);
+                        if (key && !p.computed && p.value?.type === 'Identifier') localImports.set(p.value.name, { source: src, imported: key });
+                    }
+                }
+            }
+        }
+    }
+    // A value on the right of an export: `require('./x')`, `require('./x').y`, or an import local.
+    const exportedValue = (v: any): { source: string; imported: string } | undefined => {
+        const src = requireSource(v);
+        if (src) return { source: src, imported: '*' };
+        if (v?.type === 'MemberExpression' && !v.computed && v.property?.type === 'Identifier') {
+            const inner = requireSource(v.object);
+            if (inner) return { source: inner, imported: v.property.name };
+        }
+        if (v?.type === 'Identifier') return localImports.get(v.name);
+        return undefined;
+    };
+    for (const s of body) {
+        if (s.type === 'ExportAllDeclaration' && s.source?.value) {
+            if (s.exported) named.set(propName(s.exported) ?? '', { source: s.source.value, imported: '*' });
+            else star.push(s.source.value);
+        } else if (s.type === 'ExportNamedDeclaration') {
+            for (const sp of s.specifiers ?? []) {
+                const exported = propName(sp.exported);
+                if (!exported) continue;
+                if (s.source?.value) {
+                    const imported = sp.type === 'ExportNamespaceSpecifier' ? '*'
+                        : sp.type === 'ExportDefaultSpecifier' ? 'default' : (propName(sp.local) ?? exported);
+                    named.set(exported, { source: s.source.value, imported });
+                } else if (sp.local?.name) {
+                    const v = localImports.get(sp.local.name);
+                    if (v) named.set(exported, v);
+                }
+            }
+        } else if (s.type === 'ExpressionStatement' && s.expression?.type === 'AssignmentExpression') {
+            const { left, right } = s.expression;
+            const isModuleExports = (n: any) => n?.type === 'MemberExpression' && n.object?.type === 'Identifier' &&
+                n.object.name === 'module' && propName(n.property) === 'exports';
+            if (isModuleExports(left)) {
+                // module.exports = require('./x')  |  module.exports = { a: require('./a'), b }
+                const whole = requireSource(right);
+                if (whole) star.push(whole);
+                else if (right?.type === 'ObjectExpression') {
+                    for (const p of right.properties ?? []) {
+                        if (p.type !== 'ObjectProperty' || p.computed) continue;
+                        const key = propName(p.key);
+                        const v = key ? exportedValue(p.value) : undefined;
+                        if (key && v) named.set(key, v);
+                    }
+                }
+            } else if (left?.type === 'MemberExpression' && !left.computed &&
+                (isModuleExports(left.object) || (left.object?.type === 'Identifier' && left.object.name === 'exports'))) {
+                // module.exports.x = require('./x')  |  exports.x = require('./x')
+                const key = propName(left.property);
+                const v = key ? exportedValue(right) : undefined;
+                if (key && v) named.set(key, v);
+            }
+        }
+    }
+    named.delete('');
+    return { named, star };
 }
 
 /**

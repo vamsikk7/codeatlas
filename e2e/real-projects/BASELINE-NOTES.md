@@ -195,3 +195,22 @@ kotlin-android identical):
 
 Note: the listed spelling is slash-less for every Go framework; Gin redirects to the spelling it registered and Echo
 treats the two as different paths, so for a route registered only as `"/"` the listed path can differ from Echo's.
+
+## 2027-01-01: js-express graph floor lowered for F60 (call graph through module objects and barrels)
+
+F60: the JS/TS call graph linked a call on an imported module object (`tokenService.verifyToken()`) to the module's
+first function, and a barrel import (`const { tokenService } = require('../services')`) to nothing. Calls now reach
+the named function, through barrels (ANALYZER_VERSION 5). Against `7f949d6`, the 15 JS/TS repos were dumped
+(call edges, feature clusters, route → feature, dead functions, graph ids; maintainers' evidence in
+`ops/days/d5-evidence/f60/`). Ten are identical. Every route keeps its feature in all 15.
+
+| Repo | Change | Why |
+|---|---|---|
+| js-express | call edges 64 → 84 (+28, −8); dead functions 18 → 3; feature "misc" dissolved; graphs −2 | The 8 removed edges were first-function guesses (`refreshAuth → generateToken`, `→ createUser`); the 28 added are the real calls (`login → generateAuthTokens`, `refreshAuth → verifyToken`, the controllers' service calls). "misc" held only config files and `models/index.js` (no routes); they join "middlewares" and "plugins". Its two route-list diagrams (`api-list:cluster:misc/misc`, `…/src`) go with it |
+| ts-hono | edges +7, −5; dead functions 9 → 5 | `import * as model` calls (`model.getPost`) pointed at `generateID`, the file's first function |
+| js-serverless-examples | edges +6; dead 333 → 330 | resolver calls through `require('../Common/mysql')`-style modules; three Python files move between two already mixed example-project clusters (tie-break) |
+| ts-apollo | edges +3 | calls through the `validationRules` barrel |
+| ts-nextjs-pages | edges +100, −47; dead 8826 → 8815; features 819 → 817 (11 regrouped) | namespace and default-instance imports (`querystring.urlQueryToSearchParams`, `tracer.onSpanEnd`) |
+
+Only one floor breaks: js-express `minGraphCount` 133 → 131 (the two diagrams of the dissolved feature). The other
+floors hold (verify:real passes for js-serverless-examples, ts-hono, ts-apollo and ts-nextjs-pages).

@@ -10,7 +10,7 @@
  */
 
 import * as path from 'path';
-import { collectTopLevelEntities } from '../parser/symbolExtractor';
+import { collectTopLevelEntities, collectModuleReExports, type ModuleReExports } from '../parser/symbolExtractor';
 import type { Snapshot, FileRecord, SerializedCallGraph, SerializedCallGraphNode, SerializedCallEdge, SerializedFlatEdge, CallEdgeKind } from './graphTypes';
 import type { ResolvedReceiver } from '../lsp/lspFallbackResolver';
 
@@ -517,6 +517,47 @@ export function buildCallGraph(
     // sitter `extractCalls` walker already populated.
     const isJsLike = (fp: string) => /\.(js|jsx|ts|tsx|mjs|cjs|mts|cts)$/.test(fp);
 
+    // F60: resolve a module's export to a function, following barrels (re-exports) to the file that defines it.
+    // Re-export tables are read lazily, only for files that are import targets, and kept small (no AST).
+    const reExportCache = new Map<string, ModuleReExports | null>();
+    const reExportsOf = (fp: string): ModuleReExports | null => {
+        if (reExportCache.has(fp)) return reExportCache.get(fp)!;
+        let result: ModuleReExports | null = null;
+        if (isJsLike(fp)) {
+            const content = files[fp]?.content ?? getFileContent?.(fp);
+            if (content) result = collectModuleReExports(content, fp.split('/').pop() ?? fp);
+        }
+        reExportCache.set(fp, result);
+        return result;
+    };
+    type ExportTarget = { fnKey: string } | { moduleFile: string };
+    /** The function named `name` in `fp`: exact, else the one class member `X.name` (a module that exports an instance). */
+    const functionIn = (fp: string, name: string): string | undefined => {
+        const fns = files[fp]?.symbols?.functions ?? [];
+        if (fns.some((f) => f.name === name)) return name;
+        const members = fns.filter((f) => f.kind !== 'class' && f.name.endsWith(`.${name}`));
+        return members.length === 1 ? members[0].name : undefined;
+    };
+    const resolveExport = (fp: string, name: string, depth = 0): ExportTarget | undefined => {
+        if (depth > 4 || !files[fp]) return undefined;
+        if (name === '*' || name === 'default') return { moduleFile: fp };
+        const fn = functionIn(fp, name);
+        if (fn) return { fnKey: WorkspaceCallGraph.makeKey(fp, fn) };
+        const re = reExportsOf(fp);
+        if (!re) return undefined;
+        const hit = re.named.get(name);
+        if (hit) {
+            const target = resolveImportPath(hit.source, fp, files);
+            return target ? resolveExport(target, hit.imported, depth + 1) : undefined;
+        }
+        for (const src of re.star) {
+            const target = resolveImportPath(src, fp, files);
+            const r = target ? resolveExport(target, name, depth + 1) : undefined;
+            if (r) return r;
+        }
+        return undefined;
+    };
+
     for (const [filePath, fileRecord] of Object.entries(files)) {
         if (!isJsLike(filePath)) {
             buildNonJsEdges(filePath, fileRecord, graph, fnIndex);
@@ -570,6 +611,31 @@ export function buildCallGraph(
 
                     const targetFile = files[resolvedFile];
                     if (!targetFile) continue;
+
+                    // F60: resolve what the local names in its module (a function, or a module object, through
+                    // barrels), then link each member call (`tokenService.verifyToken()`) to that function.
+                    // Only when nothing resolves does the old name/first-function guess below run.
+                    const importedName = analysis.importedNameByLocal?.get(localName);
+                    if (importedName) {
+                        const target = resolveExport(resolvedFile, importedName);
+                        let resolved = false;
+                        if (target && 'fnKey' in target) {
+                            const sep = target.fnKey.lastIndexOf('::');
+                            graph.ensureNode(target.fnKey.slice(0, sep), target.fnKey.slice(sep + 2));
+                            graph.addEdge(callerKey, target.fnKey, 0.85, 'calls');
+                            resolved = true;
+                        } else if (target) {
+                            for (const member of fn.memberCalls?.get(localName) ?? []) {
+                                const m = resolveExport(target.moduleFile, member);
+                                if (!m || !('fnKey' in m)) continue;
+                                const sep = m.fnKey.lastIndexOf('::');
+                                graph.ensureNode(m.fnKey.slice(0, sep), m.fnKey.slice(sep + 2));
+                                graph.addEdge(callerKey, m.fnKey, 0.85, 'calls');
+                                resolved = true;
+                            }
+                        }
+                        if (resolved) continue;
+                    }
 
                     // Match the local import name to a function in the target file
                     let directMatched = false;

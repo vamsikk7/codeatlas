@@ -15,6 +15,7 @@ import {
     changedLineNumbers,
     windowChangedSource,
 } from '../contextPack';
+import { WorkspaceCallGraph } from '../../core/graph/callGraphResolver';
 
 function buildSnapshot(): Snapshot {
     return {
@@ -224,6 +225,105 @@ describe('contextPack', () => {
             const snap = buildSnapshot();
             const impact = getImpactOfChange(snap, 'src/unused.ts');
             expect(impact.entryPoints).toHaveLength(0);
+        });
+
+        // F60 (2027-01-01): the js-express shape. Routes live in auth.route.js, handlers in auth.controller.js,
+        // and the services are reached only through the call graph (the sequence diagram shows a `services`
+        // participant, not token.service.js).
+        function authSnapshot(): Snapshot {
+            const route = 'src/routes/auth.route.js';
+            const ctrl = 'src/controllers/auth.controller.js';
+            const api = (name: string) => ({
+                apiId: `POST:/v1/auth/${name}::${route}::${name}`, method: 'POST', route: `/v1/auth/${name}`,
+                handlerName: name, filePath: route, anchor: { filePath: route, symbol: name, span: { start: 0, end: 1 } },
+            });
+            const seq = (name: string) => ({
+                graphId: `sequence:${route}:${name}`, type: 'sequence',
+                nodes: [
+                    { id: 'p1', type: 'participant', label: 'API Client', anchor: { filePath: route } },
+                    { id: 'p2', type: 'participant', label: 'auth.route.js', anchor: { filePath: route } },
+                    { id: 'p3', type: 'participant', label: 'auth.controller.js', anchor: { filePath: ctrl, symbol: name } },
+                    { id: 'p4', type: 'participant', label: 'services', anchor: { filePath: route, fallback: true } },
+                ],
+                edges: [], anchors: {}, meta: {},
+            });
+            const g = new WorkspaceCallGraph();
+            const k = (fp: string, fn: string) => { g.ensureNode(fp, fn); return WorkspaceCallGraph.makeKey(fp, fn); };
+            const tok = 'src/services/token.service.js';
+            const auth = 'src/services/auth.service.js';
+            g.addEdge(k(ctrl, 'login'), k(tok, 'generateAuthTokens'));
+            g.addEdge(k(ctrl, 'logout'), k(auth, 'logout'));
+            g.addEdge(k(ctrl, 'refreshTokens'), k(auth, 'refreshAuth'));
+            g.addEdge(k(auth, 'refreshAuth'), k(tok, 'verifyToken'));
+            g.addEdge(k(auth, 'refreshAuth'), k(tok, 'generateAuthTokens'));
+            g.addEdge(k(tok, 'generateAuthTokens'), k(tok, 'generateToken'));
+            g.addEdge(k('src/middlewares/auth.js', 'auth'), k('src/middlewares/auth.js', 'verifyCallback'));
+            const names = ['login', 'logout', 'refreshTokens'];
+            const mw: Record<string, string[]> = { login: ['validate'], logout: ['validate'], refreshTokens: ['auth'] };
+            const rec = (functions: string[], imports: Array<[string, string]> = []) => ({
+                hash: 'h', mtime: 1,
+                symbols: {
+                    functions: functions.map((name) => ({ name })), variables: [],
+                    imports: imports.map(([local, source]) => ({ source, specifiers: [{ local, imported: local }], span: { start: 0, end: 0 }, stableKey: source })),
+                },
+            });
+            return {
+                files: {
+                    [route]: rec([], [['validate', '../middlewares/validate'], ['auth', '../middlewares/auth'], ['authController', '../controllers/auth.controller']]),
+                    'src/middlewares/validate.js': rec(['validate']),
+                    'src/middlewares/auth.js': rec(['verifyCallback', 'auth']),
+                    [ctrl]: rec(['login', 'logout', 'refreshTokens']),
+                },
+                apiIndex: Object.fromEntries(names.map((n) => [api(n).apiId, { ...api(n), meta: { middlewares: mw[n] } }])),
+                graphs: Object.fromEntries(names.map((n) => [seq(n).graphId, seq(n)])),
+                callGraph: g.serialize(),
+            } as unknown as Snapshot;
+        }
+        const routesOf = (impact: { entryPoints: Array<{ route: string }> }) => impact.entryPoints.map((e) => e.route).sort();
+
+        it('reaches routes through the call graph when the file is not a sequence participant (F60)', () => {
+            const impact = getImpactOfChange(authSnapshot(), 'src/services/token.service.js');
+            expect(routesOf(impact)).toEqual(['/v1/auth/login', '/v1/auth/refreshTokens']);
+        });
+
+        it('narrows to the routes that reach the named function (F60)', () => {
+            expect(routesOf(getImpactOfChange(authSnapshot(), 'src/services/token.service.js', 'verifyToken')))
+                .toEqual(['/v1/auth/refreshTokens']);
+            expect(routesOf(getImpactOfChange(authSnapshot(), 'src/services/token.service.js', 'generateToken')))
+                .toEqual(['/v1/auth/login', '/v1/auth/refreshTokens']);
+        });
+
+        it('a handler function affects only its own routes, not every route whose handler shares the file (F60)', () => {
+            expect(routesOf(getImpactOfChange(authSnapshot(), 'src/controllers/auth.controller.js', 'login')))
+                .toEqual(['/v1/auth/login']);
+            expect(routesOf(getImpactOfChange(authSnapshot(), 'src/controllers/auth.controller.js')))
+                .toEqual(['/v1/auth/login', '/v1/auth/logout', '/v1/auth/refreshTokens']);
+        });
+
+        it('says how each route is reached (F60)', () => {
+            const impact = getImpactOfChange(authSnapshot(), 'src/services/token.service.js', 'verifyToken');
+            expect(impact.entryPoints[0].via).toEqual([
+                'src/controllers/auth.controller.js::refreshTokens',
+                'src/services/auth.service.js::refreshAuth',
+                'src/services/token.service.js::verifyToken',
+            ]);
+        });
+
+        it('reaches the routes a middleware guards, through the route file\'s import (F60)', () => {
+            const impact = getImpactOfChange(authSnapshot(), 'src/middlewares/validate.js');
+            expect(routesOf(impact)).toEqual(['/v1/auth/login', '/v1/auth/logout']);
+            expect(impact.entryPoints.every((e) => e.reachedBy === 'middleware')).toBe(true);
+        });
+
+        it('reaches a middleware\'s routes through the middleware\'s own calls (F60)', () => {
+            const impact = getImpactOfChange(authSnapshot(), 'src/middlewares/auth.js', 'verifyCallback');
+            expect(routesOf(impact)).toEqual(['/v1/auth/refreshTokens']);
+            expect(impact.entryPoints[0].via).toEqual(['src/middlewares/auth.js::auth', 'src/middlewares/auth.js::verifyCallback']);
+        });
+
+        it('returns nothing for a function the file does not define (F60)', () => {
+            expect(getImpactOfChange(authSnapshot(), 'src/middlewares/validate.js', 'noSuchFunction').entryPoints).toEqual([]);
+            expect(getImpactOfChange(authSnapshot(), 'src/services/token.service.js', 'noSuchFunction').entryPoints).toEqual([]);
         });
     });
 

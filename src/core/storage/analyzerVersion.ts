@@ -37,12 +37,18 @@
  *      (F52). A Go handler whose name ties with a same-named method in an
  *      equally near file is anchored to the one that takes a request context
  *      (`fiber.Ctx`, `*gin.Context`, `echo.Context`, `http.ResponseWriter`)
- *      (F53).
+ *      (F53). Released in 9.4.2.
+ *   5  JS/TS call graph: a call on an imported module object
+ *      (`tokenService.verifyToken()`) links to that function, not the module's
+ *      first function, and imports through barrel files (`require('../services')`,
+ *      `export * from`, `export * as ns from`, `module.exports.x = require(...)`)
+ *      reach the file that defines the function (F60). Fewer functions are
+ *      reported dead, and feature clusters can regroup.
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.
  */
-export const ANALYZER_VERSION = 4;
+export const ANALYZER_VERSION = 5;
 
 /** Key of the stamp in the `settings` table. `SqliteStore.clear()` wipes that
  *  table, in old builds too, so a full rebuild by any version drops the stamp. */

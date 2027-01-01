@@ -218,12 +218,12 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 },
                 {
                     name: 'get_impact_of_change',
-                    description: 'Given a file path (and optionally a function name), list every entry point whose call chain reaches it. Inverse of get_entrypoint_pack — answers "if I touch this, what gets affected?". Use before suggesting refactors or assessing PR scope. In multi-repo workspaces, pass `repoId` to scope; defaults to the primary repo.',
+                    description: 'Given a file path (and optionally a function name), list every entry point whose handler or call chain reaches it, following imports through barrel modules. Each entry says how it is reached: `handler` (the handler is the function or lives in the file), `call-graph` (with `via`, the call chain from the handler to the change) or `sequence` (a participant of its sequence diagram, whole-file questions only). A function name narrows the answer to that function. Inverse of get_entrypoint_pack — answers "if I touch this, what gets affected?". Use before suggesting refactors or assessing PR scope. In multi-repo workspaces, pass `repoId` to scope; defaults to the primary repo.',
                     inputSchema: {
                         type: 'object',
                         properties: {
                             filePath: { type: 'string', description: 'File path relative to workspace root.' },
-                            functionName: { type: 'string', description: 'Optional — name of a specific function in the file.' },
+                            functionName: { type: 'string', description: 'Optional — name of a specific function in the file; only entry points that reach it are listed.' },
                             repoId: { type: 'string', description: 'UX-66 (2026-06-09) multi-repo MCP — scope analysis to this repo (from `list_repos`). Optional.' },
                         },
                         required: ['filePath'],

@@ -656,3 +656,98 @@ describe('resolveNonJsModulePath (BUG-L5-WRONGFILE)', () => {
             .toBeUndefined();
     });
 });
+
+// F60 (2027-01-01): a call through a module object (`tokenService.verifyToken()`) must reach the named function,
+// not the module's first function, and a barrel (`const { tokenService } = require('../services')`) must be
+// followed to the file it re-exports. Shapes from node-express-boilerplate (js-express in the corpus).
+describe('buildCallGraph: module objects and barrels (F60)', () => {
+    const fnSyms = (...names: string[]) => ({ functions: names.map((name) => ({ name })), variables: [], imports: [] });
+
+    const cjsFiles = () => makeSnapshot({
+        'src/services/index.js': {
+            content: "module.exports.authService = require('./auth.service');\nmodule.exports.tokenService = require('./token.service');\n",
+            symbols: fnSyms(),
+        },
+        'src/services/token.service.js': {
+            content: [
+                'const generateToken = (id) => `t${id}`;',
+                'const verifyToken = async (token) => token;',
+                'const generateAuthTokens = async (user) => generateToken(user.id);',
+                'module.exports = { generateToken, verifyToken, generateAuthTokens };',
+            ].join('\n'),
+            symbols: fnSyms('generateToken', 'verifyToken', 'generateAuthTokens'),
+        },
+        'src/services/auth.service.js': {
+            content: [
+                "const tokenService = require('./token.service');",
+                'const refreshAuth = async (refreshToken) => {',
+                '  await tokenService.verifyToken(refreshToken);',
+                '  return tokenService.generateAuthTokens({ id: 1 });',
+                '};',
+                'module.exports = { refreshAuth };',
+            ].join('\n'),
+            symbols: fnSyms('refreshAuth'),
+        },
+        'src/utils/catchAsync.js': {
+            content: 'const catchAsync = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);\nmodule.exports = catchAsync;\n',
+            symbols: fnSyms('catchAsync'),
+        },
+        'src/controllers/auth.controller.js': {
+            content: [
+                "const catchAsync = require('../utils/catchAsync');",
+                "const { authService, tokenService } = require('../services');",
+                'const login = catchAsync(async (req, res) => {',
+                '  const tokens = await tokenService.generateAuthTokens(req.user);',
+                '  res.send({ tokens });',
+                '});',
+                'const refreshTokens = catchAsync(async (req, res) => {',
+                '  res.send(await authService.refreshAuth(req.body.refreshToken));',
+                '});',
+                'module.exports = { login, refreshTokens };',
+            ].join('\n'),
+            symbols: fnSyms('login', 'refreshTokens'),
+        },
+    });
+
+    it('resolves a member call on a required module to the named function, not the first one', () => {
+        const graph = buildCallGraph(cjsFiles());
+        const calls = graph.getNode('src/services/auth.service.js::refreshAuth')?.calls ?? [];
+        expect(calls).toContain('src/services/token.service.js::verifyToken');
+        expect(calls).toContain('src/services/token.service.js::generateAuthTokens');
+        expect(calls).not.toContain('src/services/token.service.js::generateToken');
+    });
+
+    it('follows a CommonJS barrel to the module it re-exports', () => {
+        const graph = buildCallGraph(cjsFiles());
+        expect(graph.getNode('src/controllers/auth.controller.js::login')?.calls)
+            .toContain('src/services/token.service.js::generateAuthTokens');
+        expect(graph.getNode('src/controllers/auth.controller.js::refreshTokens')?.calls)
+            .toContain('src/services/auth.service.js::refreshAuth');
+    });
+
+    it('follows ES module barrels: `export * as ns from` and `export * from`', () => {
+        const snapshot = makeSnapshot({
+            'src/services/index.ts': {
+                content: "export * as tokenService from './token.service';\nexport * from './user.service';\n",
+                symbols: fnSyms(),
+            },
+            'src/services/token.service.ts': {
+                content: 'export function generateToken() { return 1; }\nexport function generateAuthTokens(u: unknown) { return generateToken(); }\n',
+                symbols: fnSyms('generateToken', 'generateAuthTokens'),
+            },
+            'src/services/user.service.ts': {
+                content: 'export function getUser() { return null; }\nexport function createUser(b: unknown) { return b; }\n',
+                symbols: fnSyms('getUser', 'createUser'),
+            },
+            'src/controllers/user.controller.ts': {
+                content: "import { tokenService, createUser } from '../services';\nexport async function register(body: unknown) { const u = await createUser(body); return tokenService.generateAuthTokens(u); }\n",
+                symbols: fnSyms('register'),
+            },
+        });
+        const calls = buildCallGraph(snapshot).getNode('src/controllers/user.controller.ts::register')?.calls ?? [];
+        expect(calls).toContain('src/services/user.service.ts::createUser');
+        expect(calls).toContain('src/services/token.service.ts::generateAuthTokens');
+        expect(calls).not.toContain('src/services/user.service.ts::getUser');
+        expect(calls).not.toContain('src/services/token.service.ts::generateToken');
+    });
+});
