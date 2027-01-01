@@ -1,0 +1,99 @@
+name: VS Code Marketplace publish
+
+# Publishes the extension to the Visual Studio Marketplace with Marketplace
+# Trusted Publishing (OIDC): no token is stored anywhere. The Marketplace accepts
+# it only from this file in vamsikk7/codeatlas, in the `production` environment
+# (the trusted publishing policy on the codeatlaslive publisher). The owner
+# decided on 2027-01-01 to publish to the Marketplace this way; Open VSX is
+# published separately.
+#
+# Runs when a `release/vsix/<version>` tag is pushed. The tag must match
+# package.json's version and point at a commit on main. The VSIX is built and
+# tested here, and that exact file is published. If a run fails before the
+# Marketplace has the version, push `release/vsix/<version>-rerun.<n>` on the
+# fixed commit: pushed tags are never moved.
+on:
+  push:
+    tags:
+      - 'release/vsix/*'
+
+permissions:
+  contents: read
+  id-token: write # Marketplace Trusted Publishing (OIDC)
+
+concurrency:
+  group: vscode-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # @vscode/vsce 4 (needed for --oidc) requires Node 22 or later.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false # never use caching in release builds
+
+      - name: Tag matches the extension version, and the commit is on main
+        run: |
+          TAG="${GITHUB_REF_NAME#release/vsix/}"
+          TAG="${TAG%-rerun.*}"
+          PKG=$(node -p "require('./package.json').version")
+          echo "tag $TAG, package $PKG"
+          test "$TAG" = "$PKG"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          echo "VSIX=./codeatlas-live-$PKG.vsix" >> "$GITHUB_ENV"
+
+      - name: Install dependencies (root)
+        run: npm ci
+
+      - name: Install dependencies (webview-ui)
+        working-directory: webview-ui
+        run: npm ci
+
+      - name: TypeScript type-check (extension host)
+        run: npm run lint
+
+      - name: TypeScript type-check (webview)
+        working-directory: webview-ui
+        run: npx tsc --noEmit
+
+      - name: Build extension
+        run: npm run compile
+
+      - name: Build webview
+        working-directory: webview-ui
+        run: npm run build
+
+      - name: Unit tests (extension + webview)
+        run: npm test
+
+      # vsce runs vscode:prepublish (npm run package) before it packs.
+      - name: Package the VSIX
+        run: npx -y @vscode/vsce@4.1.1 package -o "$VSIX"
+
+      - name: VSIX checksum, version and contents (compare with the locally tested build)
+        run: |
+          shasum -a 256 "$VSIX"
+          unzip -p "$VSIX" extension/package.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const p=JSON.parse(s);console.log('version',p.version,'build',p.buildNumber)})"
+          unzip -l "$VSIX"
+
+      - name: Publish to the Visual Studio Marketplace (Trusted Publishing)
+        run: |
+          # Job logs need a GitHub login, annotations do not: on failure, vsce's last lines become one
+          # annotation (anything shaped like a token redacted), readable through the API.
+          set +e
+          npx -y @vscode/vsce@4.1.1 publish --oidc --packagePath "$VSIX" 2>&1 | tee publish.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != 0 ]; then
+            MSG=$(grep -vE '^\s*$' publish.log | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g' \
+              | tail -15 | paste -sd '|' - | sed 's/|/ %0A /g')
+            echo "::error title=vsce publish failed::${MSG:-no output; see the job log}"
+          fi
+          exit $rc
