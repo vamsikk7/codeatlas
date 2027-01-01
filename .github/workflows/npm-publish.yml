@@ -86,4 +86,17 @@ jobs:
           shasum -a 256 "$TGZ"
 
       - name: Publish to npm (trusted publishing, with provenance)
-        run: npm publish "$TGZ" --access public --provenance --ignore-scripts
+        run: |
+          # Job logs need a GitHub login, annotations do not: on failure, npm's error lines become
+          # annotations (anything shaped like a token redacted) so the cause is readable through the API.
+          echo "::notice title=npm publish::npm $(npm --version), node $(node --version), OIDC request URL set: ${ACTIONS_ID_TOKEN_REQUEST_URL:+yes}"
+          set +e
+          npm publish "$TGZ" --access public --provenance --ignore-scripts 2>&1 | tee publish.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != 0 ]; then
+            grep -E '^npm (error|ERR!|warn|notice)' publish.log \
+              | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g; s/npm_[A-Za-z0-9]{20,}/[redacted]/g' \
+              | grep -vE 'notice +[0-9.]+ ?[kMG]?B ' | head -25 \
+              | while IFS= read -r line; do echo "::error title=npm publish::$line"; done
+          fi
+          exit $rc
