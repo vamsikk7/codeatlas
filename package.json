@@ -3,8 +3,8 @@
     "displayName": "CodeAtlas-Live",
     "icon": "icon.png",
     "description": "A live map of your codebase for you and your AI agent: system design, routes, sequence diagrams and function flowcharts in your browser, plus an MCP server with 40 tools for Claude Code, Codex and Cursor. Runs locally.",
-    "version": "9.4.4",
-    "buildNumber": 164,
+    "version": "9.4.5",
+    "buildNumber": 165,
     "publisher": "codeatlaslive",
     "license": "Apache-2.0",
     "repository": {

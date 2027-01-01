@@ -4,6 +4,26 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+## [9.4.5] - 2027-01-01
+
+Ships with `@codeatlas/mcp@5.4.6`.
+
+### Fixed
+
+- **"What breaks if I change this?" follows the real calls (F60).** `get_impact_of_change` listed only the routes
+  whose sequence diagram had a participant in the file, so a service reached through a barrel module
+  (`const { tokenService } = require('../services')`) affected no route, and a function name widened the answer
+  instead of narrowing it. It now walks the call graph from the file's functions (or the one named) back to each
+  route's handler and middlewares, and says how each route is reached, with the call chain. On
+  node-express-boilerplate, `token.service.js` reaches the 7 auth routes that use it (not `logout`), and
+  `auth.controller.js` + `login` reaches `POST /v1/auth/login` only.
+- **Call graph for JavaScript and TypeScript (F60).** A call on an imported module (`tokenService.verifyToken()`,
+  `model.getPost()`, `tracer.startSpan()`) now links to that function instead of the module's first function, and
+  imports through barrel files (`require('../services')`, `export * from`, `export * as ns from`) reach the file that
+  defines the function. The health report no longer lists services used this way as dead code (node-express-boilerplate:
+  18 reported before, 3 now), and feature groups can shift where the links changed. Indexes made by earlier versions
+  are rebuilt once.
+
 ## [9.4.4] - 2026-12-31
 
 Ships with `@codeatlas/mcp@5.4.5`. Documentation and listing only; no code changes.

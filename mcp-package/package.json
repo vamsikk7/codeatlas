@@ -1,6 +1,6 @@
 {
   "name": "@codeatlas/mcp",
-  "version": "5.4.5",
+  "version": "5.4.6",
   "buildNumber": 0,
   "description": "A live map of your codebase for your AI agent: an MCP server with 40 tools (routes, call paths, change impact, sequence diagrams, read-only SQL) for Claude Code, Codex, Cursor, VS Code, Claude Desktop, Gemini CLI and Continue, plus architecture diagrams in your browser. Runs locally: no account, no analytics.",
   "keywords": [

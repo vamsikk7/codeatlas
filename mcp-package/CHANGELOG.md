@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.4.6 - 2027-01-01
+
+Pairs with `codeatlas-live@9.4.5`.
+
+### Fixed
+
+- **`get_impact_of_change` follows the real calls.** It walks the call graph from the changed file's functions (or
+  the `functionName` given) back to each entry point's handler and route middlewares. Each entry point says how it is
+  reached: `handler`, `middleware`, `call-graph` (with `via`, the chain from the handler to the change) or `sequence`
+  (whole-file questions only). Before, a service reached through a barrel module affected nothing, and `functionName`
+  widened the answer. The result also lists `changedFunctions`.
+- **JavaScript/TypeScript call graph.** Calls on imported modules (`tokenService.verifyToken()`) link to the named
+  function, not the module's first one, and barrel re-exports are followed. `get_health_report` stops listing
+  services used that way as dead; `trace_call_path`, `get_function_dependencies` and `get_regression_scope` see the
+  real calls. A stored index from an earlier version is rebuilt once on first start.
+
 ## 5.4.5 - 2026-12-31
 
 Pairs with `codeatlas-live@9.4.4`. Documentation and package metadata only; no code changes.
