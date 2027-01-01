@@ -91,11 +91,12 @@ jobs:
           # annotations (anything shaped like a token redacted) so the cause is readable through the API.
           echo "::notice title=npm publish::npm $(npm --version), node $(node --version), OIDC request URL set: ${ACTIONS_ID_TOKEN_REQUEST_URL:+yes}"
           set +e
-          npm publish "$TGZ" --access public --provenance --ignore-scripts 2>&1 | tee publish.log
+          # verbose: npm logs the OIDC token exchange (and why it failed) only at this level.
+          npm publish "$TGZ" --access public --provenance --ignore-scripts --loglevel verbose 2>&1 | tee publish.log
           rc=${PIPESTATUS[0]}
           if [ "$rc" != 0 ]; then
-            # One annotation (GitHub keeps 10 per level per step): npm's error and warn lines, joined.
-            MSG=$(grep -E '^npm (error|ERR!|warn)' publish.log \
+            # One annotation (GitHub keeps 10 per level per step): npm's OIDC, error and warn lines, joined.
+            MSG=$(grep -iE '^npm (error|ERR!|warn)|oidc|provenance|trusted' publish.log \
               | sed -E 's/eyJ[A-Za-z0-9._-]+/[redacted]/g; s/npm_[A-Za-z0-9]{20,}/[redacted]/g' \
               | grep -v 'A complete log of this run' | head -30 | paste -sd '|' - | sed 's/|/ %0A /g')
             echo "::error title=npm publish failed::${MSG:-no npm error lines; see the job log}"
