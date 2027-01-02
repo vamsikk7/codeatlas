@@ -77,6 +77,20 @@ export const javaSpringPlugin: FrameworkPlugin = {
             decoratorPattern: /@(Get|Post|Put|Patch|Delete)Mapping\s*\(\s*(?:value\s*=\s*)?['"]([^'"]+)['"]\s*\)/gi,
             extract: (m) => ({ method: m[1].toUpperCase(), route: m[2] }),
         },
+        // F71 — the other Spring forms: a path in braces (`@GetMapping({ "/vets" })`, spring-petclinic),
+        // `value = "/x"` / `path = "/x"`, and extra attributes (`produces = …`). The first positional string wins, then
+        // value/path; attributes without a path mean the class path ('/'). A route the pattern above also matched
+        // produces the same record, which addApi keeps once.
+        {
+            decoratorPattern: /@(Get|Post|Put|Patch|Delete)Mapping\s*\(([^)]*)\)/gi,
+            extract: (m) => {
+                const args = m[2] ?? '';
+                const positional = args.match(/^\s*\{?\s*['"]([^'"]*)['"]/);
+                const named = args.match(/\b(?:value|path)\s*=\s*\{?\s*['"]([^'"]*)['"]/);
+                const route = (positional ? positional[1] : named ? named[1] : '') || '/';
+                return { method: m[1].toUpperCase(), route };
+            },
+        },
         // Spring Boot: @RequestMapping(value="/path", method=RequestMethod.GET)
         {
             decoratorPattern: /@RequestMapping\s*\([^)]*\)/gi,

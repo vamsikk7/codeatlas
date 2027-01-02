@@ -276,7 +276,7 @@ describe('FrameworkRegistry', () => {
         // Aspect, Around/Before/After advice, Filter, HandlerInterceptor,
         // @Scheduled, @Async, @KafkaListener, @RabbitListener,
         // @JmsListener, @StreamListener, @ShellMethod).
-        expect(spring!.patterns).toHaveLength(19);
+        expect(spring!.patterns).toHaveLength(20); // F71 (2027-01-02): + the general Spring mapping form
         // Verify the plugin shows up for both languages.
         expect(frameworkRegistry.getForLanguage('java').some((p) => p.id === 'java-spring')).toBe(true);
         expect(frameworkRegistry.getForLanguage('kotlin').some((p) => p.id === 'java-spring')).toBe(true);

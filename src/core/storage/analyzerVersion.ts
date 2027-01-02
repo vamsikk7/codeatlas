@@ -57,6 +57,8 @@
  *      straight from the client (F62).
  *      FastAPI routers mounted in another file get the mount prefix
  *      (`app.include_router(r, prefix=settings.API_V1_STR)` → `/api/v1/...`) (F70).
+ *      Spring mappings with a path in braces, `value =` / `path =` or extra
+ *      attributes are read (`@GetMapping({ "/vets" })`, `@PostMapping(path = …)`) (F71).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

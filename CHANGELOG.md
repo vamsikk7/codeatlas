@@ -12,6 +12,9 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ### Fixed
 
+- **More Spring routes (F71).** Mappings written as `@GetMapping({ "/vets" })`, `@PostMapping(path = "/x")` or with
+  extra attributes (`produces = …`) were missed: spring-petclinic listed 16 of its 17 routes, the Spring Kafka samples
+  missed 6. They are listed now.
 - **FastAPI routes include the prefix they are mounted under (F70).** A router included from another file with
   `app.include_router(router, prefix=…)` lost that prefix: full-stack-fastapi-template's routes read `/items`
   instead of `/api/v1/items`. Literal prefixes and settings constants (`settings.API_V1_STR`) are followed, through
