@@ -71,10 +71,8 @@ function capture() {
 }
 
 describe('cliCommand (F68)', () => {
-    it('names the command the way the user ran the package', () => {
-        expect(cliCommand({ npm_command: 'exec' })).toBe('npx -y @codeatlas/mcp');
-        expect(cliCommand({})).toBe('codeatlas-mcp');
-        expect(cliCommand({ npm_command: 'install' })).toBe('codeatlas-mcp');
+    it('is the npx form, which works through npx and after a local or global install', () => {
+        expect(cliCommand()).toBe('npx -y @codeatlas/mcp');
     });
 });
 
@@ -97,12 +95,13 @@ describe('setup messages (F67, F68)', () => {
         expect(out()).not.toMatch(/(^|\s)codeatlas-mcp (doctor|\/)/m);
     });
 
-    it('after an install, the closing lines use the installed command', async () => {
+    it('after an install too (the bare bin is not on PATH after a local install)', async () => {
         fs.mkdirSync(path.join(h.home, '.cursor'));
+        process.env.npm_command = 'install';
         const out = capture();
         expect(await runSetup([ws, '--no-daemon'])).toBe(0);
-        expect(out()).toContain('codeatlas-mcp doctor');
-        expect(out()).not.toContain('npx -y @codeatlas/mcp doctor');
+        expect(out()).toContain('npx -y @codeatlas/mcp doctor');
+        expect(out()).not.toMatch(/(^|\s)codeatlas-mcp (doctor|\/)/m);
     });
 });
 

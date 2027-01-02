@@ -68,7 +68,7 @@ Each install is bound to ONE workspace. Global installs (`npm i -g`) are blocked
 | Find a free port | Pick one, hope it's unused | Auto-allocates 7742+, walks up |
 | Start the server | `npx @codeatlas/mcp <path>` every time | Daemon starts immediately + on every login |
 | Keep the index fresh | Re-run on every edit | File watcher inside the daemon |
-| Verify it worked | Manual file inspection | `codeatlas-mcp doctor` |
+| Verify it worked | Manual file inspection | `npx -y @codeatlas/mcp doctor` |
 
 ## Supported MCP clients
 
@@ -88,22 +88,22 @@ Each install is bound to ONE workspace. Global installs (`npm i -g`) are blocked
 
 ```bash
 # See what got configured, and the daemon status:
-npx codeatlas-mcp doctor
+npx -y @codeatlas/mcp doctor
 
 # Re-run wiring (e.g. after upgrading or moving the repo):
-npx codeatlas-mcp setup
+npx -y @codeatlas/mcp setup
 
 # Remove the daemon for this workspace (configs left alone):
-npx codeatlas-mcp teardown
+npx -y @codeatlas/mcp teardown
 
 # Review a pull request from CI and post the findings to GitHub
 # (run on pull_request events — inline comments on changed lines plus
 #  an updated-in-place summary; drop --post for a dry-run JSON print):
-npx codeatlas-mcp review-pr . --base <base-sha> --head <head-sha> \
+npx -y @codeatlas/mcp review-pr . --base <base-sha> --head <head-sha> \
   --repo owner/name --pr 123 --post
 
 # Help:
-npx codeatlas-mcp --help
+npx -y @codeatlas/mcp --help
 ```
 
 ## Cross-platform support
@@ -158,7 +158,7 @@ args = ["@codeatlas/mcp", "/absolute/path/to/your/repo"]
 
 ### Custom config path (any tool we don't detect natively)
 ```bash
-npx codeatlas-mcp setup --client-config /path/to/your/tools/mcp-config.json
+npx -y @codeatlas/mcp setup --client-config /path/to/your/tools/mcp-config.json
 ```
 This writes the standard `mcpServers.codeatlas` block into the file you point at, atomically and backed up.
 
@@ -693,14 +693,14 @@ The [CodeAtlas extension](https://open-vsx.org/extension/codeatlaslive/codeatlas
 
 ### "My MCP client doesn't see CodeAtlas after install"
 
-1. **Run `npx codeatlas-mcp doctor`.** It prints every detected client + whether the `codeatlas` entry is present in each config file + the daemon status. If a client is listed but "NOT present", postinstall didn't reach that config — re-run `npx codeatlas-mcp setup`.
+1. **Run `npx -y @codeatlas/mcp doctor`.** It prints every detected client + whether the `codeatlas` entry is present in each config file + the daemon status. If a client is listed but "NOT present", postinstall didn't reach that config — re-run `npx -y @codeatlas/mcp setup`.
 2. **Restart the client.** MCP servers are loaded at session start, not hot-reloaded. Quit the client app fully (right-click → Quit on macOS) and reopen.
 3. **Check the daemon.** `doctor` shows `Daemon status: running | stopped | not-installed`. If stopped, the daemon's logs are at `~/.config/codeatlas/logs/<id>.err.log`.
 
 ### "Postinstall didn't run / daemon didn't start"
 
 Common causes + fixes:
-- `npm install --ignore-scripts` was used → postinstall was suppressed. Run `npx codeatlas-mcp setup` manually after install.
+- `npm install --ignore-scripts` was used → postinstall was suppressed. Run `npx -y @codeatlas/mcp setup` manually after install.
 - `CI=1` env var set → postinstall is auto-suppressed in CI to avoid surprise daemons. Run setup manually if you actually want it.
 - `CODEATLAS_NO_POSTINSTALL=1` → suppression env we honor. Unset it + re-install.
 - Global install attempt (`npm i -g`) → blocked by design. Re-install locally inside your repo.
@@ -708,7 +708,7 @@ Common causes + fixes:
 ### "I want to remove CodeAtlas from this repo"
 
 ```bash
-npx codeatlas-mcp teardown   # stops + uninstalls the daemon
+npx -y @codeatlas/mcp teardown   # stops + uninstalls the daemon
 npm uninstall @codeatlas/mcp # removes the binary
 ```
 The MCP client configs aren't touched by teardown — open each client's config file and remove the `codeatlas` entry manually (look under `mcpServers`).
@@ -721,7 +721,7 @@ The installer auto-walks 7742 → 7842 looking for a free port; the chosen port 
 
 Two options:
 - `CODEATLAS_NO_POSTINSTALL=1 npm install --save-dev @codeatlas/mcp` — install the binary without the auto-config.
-- After install, `npx codeatlas-mcp teardown` removes the daemon; then delete the `codeatlas` entry from each client's config manually. The binary stays on disk for manual invocation.
+- After install, `npx -y @codeatlas/mcp teardown` removes the daemon; then delete the `codeatlas` entry from each client's config manually. The binary stays on disk for manual invocation.
 
 ---
 
