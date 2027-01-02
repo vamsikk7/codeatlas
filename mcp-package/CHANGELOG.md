@@ -14,7 +14,9 @@
 - **Sequence diagrams and `get_entrypoint_pack` follow calls through index files.** A controller's services loaded
   through `require('../services')` or `export * as x from` show up as their own files, with the calls inside them,
   instead of one `services` participant; `userService.createUser()` is no longer drawn as the controller calling
-  its own `createUser`; calls into npm packages stay on the package. `get_impact_of_change` answers are unchanged.
+  its own `createUser`; calls into npm packages stay on the package. `get_impact_of_change` lists the same routes;
+  where a handler calls a service that the diagram now draws, `reachedBy` says `call-graph` with the chain instead
+  of `handler`.
   Indexes are rebuilt once on upgrade.
 - **The background service no longer lives in the npx cache.** After `npx -y @codeatlas/mcp setup` it runs from a
   copy under `~/.config/codeatlas/runtime/<version>/`, so cleaning npm's cache no longer breaks it.
