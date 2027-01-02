@@ -1,6 +1,6 @@
 import { parseJSAuto } from '../parser/jsParser';
 import { parseJSCached } from '../parser/astCache';
-import { collectTopLevelEntities, normalizeSpace, srcText } from '../parser/symbolExtractor';
+import { collectTopLevelEntities, normalizeSpace, srcText, collectModuleReExports, type ModuleReExports } from '../parser/symbolExtractor';
 import { classifyExternalSystem } from '../parser/apiDetector';
 import { baseName } from '../navigation/pathUtils';
 import type { DiagramGraph, GraphNode, GraphEdge, Anchor, DiffStatus, SequenceMessage, FunctionEntity, ApiRecord } from './graphTypes';
@@ -230,6 +230,8 @@ interface Participant {
     kind: string;
     signature: string;
     raw: string;
+    /** F63: for `participant:import:*`, the file whose import created it (relative paths resolve from there). */
+    fromFile?: string;
 }
 
 interface FileModel {
@@ -240,6 +242,8 @@ interface FileModel {
     participantAliases: Map<string, string>;
     chosenEntries: FunctionEntity[];
     importsByLocal?: Map<string, string>;
+    /** F63: the name each import local has in its source module (`default`, `*` for the whole module). */
+    importedNameByLocal?: Map<string, string>;
     routeHandlers?: string[];
 }
 
@@ -329,7 +333,7 @@ function methodNameFromMemberExpression(member: any, source: string): string {
 /**
  * Collect a file-level model with participants, functions, and their call relationships.
  */
-function collectTopLevelFileModel(code: string, filePath?: string): FileModel & { importsByLocal: Map<string, string>, routeHandlers: string[] } {
+function collectTopLevelFileModel(code: string, filePath?: string): FileModel & { importsByLocal: Map<string, string>, importedNameByLocal: Map<string, string>, routeHandlers: string[] } {
     // INVARIANT (ADR-022): full-file parses route through the AST cache.
     const ast = parseJSCached(code, filePath);
     const body = ast.program.body || [];
@@ -347,6 +351,7 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
     }
 
     const importsByLocal = new Map<string, string>();
+    const importedNameByLocal = new Map<string, string>();
     const topVars = new Map<string, { name: string; raw: string }>();
     const functions = new Map<string, FunctionEntity>();
     const participantAliases = new Map<string, string>();
@@ -360,7 +365,13 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
             const specs = stmt.specifiers || [];
             for (const s of specs) {
                 const local = (s as any).local?.name;
-                if (local) importsByLocal.set(local, sourcePath);
+                if (local) {
+                    importsByLocal.set(local, sourcePath);
+                    const sp: any = s;
+                    importedNameByLocal.set(local, sp.type === 'ImportDefaultSpecifier' ? 'default'
+                        : sp.type === 'ImportNamespaceSpecifier' ? '*'
+                        : (sp.imported?.name ?? sp.imported?.value ?? local));
+                }
             }
             // Skip framework/plumbing packages — they aren't meaningful sequence participants
             if (isFrameworkNoise(sourcePath)) continue;
@@ -368,6 +379,7 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
             if (!participants.find((p) => p.key === key)) {
                 participants.push({
                     key,
+                    fromFile: filePath,
                     name: sourcePath,
                     kind,
                     signature: normalizeSpace(srcText(stmt, code)),
@@ -386,9 +398,11 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
                     for (const prop of d.id.properties) {
                         if (prop.value?.type === 'Identifier') {
                             importsByLocal.set(prop.value.name, reqPath);
+                            if (!prop.computed) importedNameByLocal.set(prop.value.name, prop.key?.name ?? prop.key?.value ?? prop.value.name);
                         } else if (prop.key?.type === 'Identifier' && !prop.value) {
                             // shorthand: const { addTodo } = require(...)
                             importsByLocal.set(prop.key.name, reqPath);
+                            importedNameByLocal.set(prop.key.name, prop.key.name);
                         }
                     }
                     // Skip framework/plumbing packages
@@ -397,6 +411,7 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
                         if (!participants.find((p) => p.key === key)) {
                             participants.push({
                                 key,
+                                fromFile: filePath,
                                 name: reqPath,
                                 kind: classifyExternalSystem(reqPath),
                                 signature: `require("${reqPath}")`,
@@ -453,6 +468,7 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
 
                         if (d.id.type === 'Identifier') {
                             importsByLocal.set(name, reqPath);
+                            importedNameByLocal.set(name, '*');
                         } else if (d.id.type === 'ObjectPattern') {
                             for (const prop of d.id.properties) {
                                 if (prop.value?.type === 'Identifier') {
@@ -467,6 +483,7 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
                         if (!participants.find((p) => p.key === key)) {
                             participants.push({
                                 key,
+                                fromFile: filePath,
                                 name: reqPath,
                                 kind: classifyExternalSystem(reqPath),
                                 signature: `require("${reqPath}")`,
@@ -875,12 +892,14 @@ function collectTopLevelFileModel(code: string, filePath?: string): FileModel & 
     const entryFunctions = [...functions.values()].filter((f) => isApiHandlerName(f.name));
     const chosenEntries = entryFunctions.length ? entryFunctions : [...functions.values()].slice(0, 5);
 
-    return { code, functions, topVars, participants, participantAliases, chosenEntries, importsByLocal, routeHandlers };
+    return { code, functions, topVars, participants, participantAliases, chosenEntries, importsByLocal, importedNameByLocal, routeHandlers };
 }
 
 interface SequenceData {
     participants: Participant[];
     internalFunctions: FunctionEntity[];
+    /** F63: the functions the diagram starts at (the chosen entries), with their files. */
+    entries?: Array<{ filePath?: string; name: string }>;
     messages: Array<{
         fromSpecial?: string;
         fromFn?: string;
@@ -901,6 +920,22 @@ interface SequenceData {
  * Build flat sequence messages from the file model
  */
 
+/** F63: a module the resolver found, with its parsed top-level model. */
+type LoadedModule = { filePath: string; code: string; model: FileModel };
+/** F63: a function a call resolved to, in the file that defines it. */
+type ResolvedFunction = { filePath: string; code: string; name: string; fn: FunctionEntity };
+const QUALIFIED_SEP = '::';
+/** F63: key of a function in the merged model when its bare name could collide with another file's. */
+const qualifiedFnKey = (filePath: string, name: string) => `${filePath}${QUALIFIED_SEP}${name}`;
+/** A bare npm package specifier (`react-relay`, `@prismicio/client`), not a relative path or an alias (`@/lib`, `~/x`). */
+const isPackageSpecifier = (source: string) =>
+    !!source && !source.startsWith('.') && !source.startsWith('/') && !/^[@~#]\//.test(source);
+/** The function name a merged-model key stands for (`file::name` → `name`). */
+const fnNameOfKey = (key: string) => {
+    const i = key.lastIndexOf(QUALIFIED_SEP);
+    return i >= 0 ? key.slice(i + QUALIFIED_SEP.length) : key;
+};
+
 /**
  * Build a multi-file model by traversing imports from a root file.
  * Resolves cross-file dependencies up to 5 levels deep.
@@ -912,9 +947,109 @@ interface SequenceData {
  */
 export function collectMultiFileModel(rootCode: string, rootFilePath: string, resolver?: FileResolver): FileModel {
     const visited = new Set<string>();
-    const models: FileModel[] = [];
+    // `qualifiedOnly`: reached only through a resolved call (F63). Such a file's functions are merged under
+    // `file::name` keys alone, so a same-named function there (user.service's `createUser`) can never replace the
+    // one the diagram already has (user.controller's `createUser`, the entry). Files traversed the old way keep
+    // their bare-name keys, so diagrams that never went through a barrel do not change.
+    const models: Array<{ model: FileModel; filePath: string; qualifiedOnly: boolean }> = [];
+    const modelByFile = new Map<string, FileModel>();
+    const moduleCache = new Map<string, LoadedModule | null>();
+    const reExportCache = new Map<string, ModuleReExports>();
+    const resolutions: Array<{ fn: FunctionEntity; index: number; target: ResolvedFunction }> = [];
 
-    function traverseFile(fileCode: string, filePath: string, depth: number) {
+    const modelFor = (code: string, filePath: string): FileModel => {
+        let m = modelByFile.get(filePath);
+        if (!m) {
+            m = collectTopLevelFileModel(code, filePath);
+            modelByFile.set(filePath, m);
+        }
+        return m;
+    };
+
+    function loadModule(fromFile: string, source: string): LoadedModule | null {
+        if (!resolver) return null;
+        const key = `${fromFile}\u0000${source}`;
+        if (moduleCache.has(key)) return moduleCache.get(key)!;
+        let out: LoadedModule | null = null;
+        const r = resolver(source, fromFile);
+        if (r) {
+            try {
+                out = { filePath: r.filePath, code: r.code, model: modelFor(r.code, r.filePath) };
+            } catch {
+                out = null;
+            }
+        }
+        moduleCache.set(key, out);
+        return out;
+    }
+    const reExportsOf = (mod: LoadedModule): ModuleReExports => {
+        let re = reExportCache.get(mod.filePath);
+        if (!re) {
+            re = collectModuleReExports(mod.code, mod.filePath);
+            reExportCache.set(mod.filePath, re);
+        }
+        return re;
+    };
+    /** The function `name` exported by `mod`, defined there or re-exported from another file. */
+    function findFunction(mod: LoadedModule | null, name: string, depth = 0): ResolvedFunction | null {
+        if (!mod || depth > 4) return null;
+        const fn = mod.model.functions.get(name);
+        if (fn) return { filePath: mod.filePath, code: mod.code, name, fn };
+        const re = reExportsOf(mod);
+        const n = re.named.get(name);
+        if (n) {
+            if (n.imported === '*' || n.imported === 'default') return null;
+            return findFunction(loadModule(mod.filePath, n.source), n.imported, depth + 1);
+        }
+        for (const src of re.star) {
+            const t = findFunction(loadModule(mod.filePath, src), name, depth + 1);
+            if (t) return t;
+        }
+        return null;
+    }
+    /** The module object `mod` exports as `name` (`module.exports.x = require('./x')`, `export * as x from`). */
+    function findModule(mod: LoadedModule | null, name: string, depth = 0): LoadedModule | null {
+        if (!mod || depth > 4) return null;
+        const re = reExportsOf(mod);
+        const n = re.named.get(name);
+        if (n) {
+            if (n.imported === '*' || n.imported === 'default') return loadModule(mod.filePath, n.source);
+            return findModule(loadModule(mod.filePath, n.source), n.imported, depth + 1);
+        }
+        for (const src of re.star) {
+            const t = findModule(loadModule(mod.filePath, src), name, depth + 1);
+            if (t) return t;
+        }
+        return null;
+    }
+    /**
+     * F63: the function an external call to an import reaches, found through its receiver:
+     * `authService.login()` where `authService` comes from `require('../services')` → the barrel's
+     * `module.exports.authService = require('./auth.service')` → `login` in auth.service.js.
+     */
+    function resolveCall(model: FileModel, filePath: string, call: SequenceMessage): ResolvedFunction | null {
+        if (call.isReturn || call.category !== 'external' || !call.toParticipantKey?.startsWith('participant:import:')) return null;
+        const source = call.toParticipantKey.slice('participant:import:'.length);
+        const parts = call.label.replace(/\(.*$/, '').split('.');
+        const imported = model.importedNameByLocal;
+        if (parts.length === 2) {
+            const [recv, member] = parts;
+            if (!recv || !member || model.importsByLocal?.get(recv) !== source) return null;
+            const name = imported?.get(recv) ?? '*';
+            const mod = loadModule(filePath, source);
+            const target = name === '*' || name === 'default' ? mod : findModule(mod, name);
+            return findFunction(target, member);
+        }
+        if (parts.length === 1 && parts[0]) {
+            if (model.importsByLocal?.get(parts[0]) !== source) return null;
+            const name = imported?.get(parts[0]);
+            if (!name || name === '*' || name === 'default') return null;
+            return findFunction(loadModule(filePath, source), name);
+        }
+        return null;
+    }
+
+    function traverseFile(fileCode: string, filePath: string, depth: number, qualifiedOnly = false) {
         // #203: depth limit lifted from a hardcoded 8 to the user's
         // `codeatlas.sequenceTraversalDepth` setting (default 8). Read on
         // every call rather than cached so a config change takes effect
@@ -922,19 +1057,26 @@ export function collectMultiFileModel(rootCode: string, rootFilePath: string, re
         if (visited.has(filePath) || depth > getSequenceTraversalDepth()) return;
         visited.add(filePath);
 
-        const model = collectTopLevelFileModel(fileCode, filePath);
-        models.push(model);
+        const model = modelFor(fileCode, filePath);
+        models.push({ model, filePath, qualifiedOnly });
 
         if (resolver) {
             // Find external calls to imported modules and resolve them
             const importedPaths = new Set<string>();
+            const resolvedFiles = new Map<string, string>();
             for (const fn of model.functions.values()) {
-                for (const call of fn.calls) {
+                fn.calls.forEach((call, index) => {
                     if (call.category === 'external' && call.toParticipantKey?.startsWith('participant:import:')) {
+                        const target = resolveCall(model, filePath, call);
+                        if (target) {
+                            resolutions.push({ fn, index, target });
+                            resolvedFiles.set(target.filePath, target.code);
+                            return;
+                        }
                         const sourcePath = call.toParticipantKey.split(':').slice(2).join(':');
                         if (sourcePath) importedPaths.add(sourcePath);
                     }
-                }
+                });
             }
 
             // Also traverse imports matching our routing identifiers
@@ -945,8 +1087,12 @@ export function collectMultiFileModel(rootCode: string, rootFilePath: string, re
             for (const sourcePath of importedPaths) {
                 const resolved = resolver(sourcePath, filePath);
                 if (resolved && !visited.has(resolved.filePath)) {
-                    traverseFile(resolved.code, resolved.filePath, depth + 1);
+                    traverseFile(resolved.code, resolved.filePath, depth + 1, qualifiedOnly);
                 }
+            }
+            // Only the files that resolved calls land in (not every module a barrel re-exports).
+            for (const [targetPath, targetCode] of resolvedFiles) {
+                if (!visited.has(targetPath)) traverseFile(targetCode, targetPath, depth + 1, true);
             }
         }
     }
@@ -960,56 +1106,106 @@ export function collectMultiFileModel(rootCode: string, rootFilePath: string, re
         topVars: new Map(),
         participants: [],
         participantAliases: new Map(),
-        chosenEntries: models[0]?.chosenEntries || [],
+        chosenEntries: models[0]?.model.chosenEntries || [],
         importsByLocal: new Map()
     };
 
     const participantKeys = new Set<string>();
+    const qualifiedFiles = new Set(models.filter((e) => e.qualifiedOnly).map((e) => e.filePath));
 
-    for (const m of models) {
-        for (const [k, v] of m.functions.entries()) merged.functions.set(k, v);
-        for (const [k, v] of m.topVars.entries()) merged.topVars.set(k, v);
+    for (const { model: m, filePath: mPath, qualifiedOnly } of models) {
+        if (qualifiedOnly) {
+            // Calls inside the file go to its own functions under their file-qualified keys.
+            for (const fn of m.functions.values()) {
+                for (const c of fn.calls) {
+                    if (c.category === 'internal' && c.to && !c.to.includes(QUALIFIED_SEP) && m.functions.has(c.to)) c.to = qualifiedFnKey(mPath, c.to);
+                    if (c.isReturn && c.from && !c.from.includes(QUALIFIED_SEP) && m.functions.has(c.from)) c.from = qualifiedFnKey(mPath, c.from);
+                }
+            }
+            for (const [k, v] of m.functions.entries()) merged.functions.set(qualifiedFnKey(mPath, k), v);
+        } else {
+            for (const [k, v] of m.functions.entries()) merged.functions.set(k, v);
+            for (const [k, v] of m.topVars.entries()) merged.topVars.set(k, v);
+            for (const [k, v] of m.participantAliases.entries()) merged.participantAliases.set(k, v);
+            for (const [k, v] of (m.importsByLocal || new Map()).entries()) merged.importsByLocal!.set(k, v);
+        }
         for (const p of m.participants) {
             if (!participantKeys.has(p.key)) {
                 participantKeys.add(p.key);
                 merged.participants.push(p);
             }
         }
-        for (const [k, v] of m.participantAliases.entries()) merged.participantAliases.set(k, v);
-        for (const [k, v] of (m.importsByLocal || new Map()).entries()) merged.importsByLocal!.set(k, v);
+    }
+
+    // F63: calls resolved through their receiver go to the exact function, with their return message.
+    for (const { fn, index, target } of resolutions) {
+        const call = fn.calls[index];
+        if (!call || call.category !== 'external') continue;
+        const origKey = call.toParticipantKey;
+        let key: string;
+        if (!qualifiedFiles.has(target.filePath) && merged.functions.get(target.name) === target.fn) {
+            key = target.name;
+        } else {
+            key = qualifiedFnKey(target.filePath, target.name);
+            merged.functions.set(key, target.fn);
+        }
+        call.category = 'internal';
+        call.to = key;
+        call.toParticipantKey = undefined;
+        const ret = fn.calls[index + 1];
+        if (ret?.isReturn && origKey && ret.fromParticipantKey === origKey) {
+            ret.from = key;
+            ret.fromParticipantKey = undefined;
+            ret.category = 'internal';
+        }
     }
 
     // Now convert external calls that resolve to our merged internal functions into internal calls
-    for (const fn of merged.functions.values()) {
-        for (const call of fn.calls) {
+    // (by bare name: the fallback when the receiver did not resolve).
+    for (const fn of new Set(merged.functions.values())) {
+        fn.calls.forEach((call, index) => {
             if (call.category === 'external' && call.toParticipantKey?.startsWith('participant:import:')) {
+                // F63: a call into an npm package the resolver cannot open (`fetchQuery` from 'react-relay',
+                // `prismic.createClient` from '@prismicio/client') stays on the package, even when a local
+                // function has the same name.
+                const importSource = call.toParticipantKey.slice('participant:import:'.length);
+                if (isPackageSpecifier(importSource) && fn.filePath && !loadModule(fn.filePath, importSource)) return;
                 // Extract the bare function name from the label (strip args and receiver)
                 // e.g. "getArticles(req.query, ...)" → "getArticles"
                 // e.g. "userController.getUsers(id)" → "getUsers"
                 let possibleFnName = call.label.replace(/\(.*$/, ''); // strip from first ( onwards
                 if (possibleFnName.includes('.')) possibleFnName = possibleFnName.split('.').pop()!;
 
+                let to: string | undefined;
                 if (possibleFnName && merged.functions.has(possibleFnName)) {
-                    call.category = 'internal';
-                    call.to = possibleFnName;
-                    call.toParticipantKey = undefined;
+                    to = possibleFnName;
                 } else {
                     // Also try the full label without parens (legacy format)
                     const fullName = call.label.replace(/\(.*$/, '');
-                    if (fullName && merged.functions.has(fullName)) {
-                        call.category = 'internal';
-                        call.to = fullName;
-                        call.toParticipantKey = undefined;
+                    if (fullName && merged.functions.has(fullName)) to = fullName;
+                }
+                if (to) {
+                    const origKey = call.toParticipantKey;
+                    call.category = 'internal';
+                    call.to = to;
+                    call.toParticipantKey = undefined;
+                    // F63: its return now comes from the same function, not from the import participant.
+                    const ret = fn.calls[index + 1];
+                    if (ret?.isReturn && ret.fromParticipantKey === origKey) {
+                        ret.from = to;
+                        ret.fromParticipantKey = undefined;
+                        ret.category = 'internal';
                     }
                 }
             }
-        }
+        });
     }
 
     // Also inject route handlers identifiers (like app.get('/users', getUsers)) into chosenEntries array
     // For imported handler references (e.g. router.post('/', addTodo) where addTodo is from './todoController'),
     // synthesize a delegator function in the root file so we get: Client -> rootFile -> controllerFile -> db
-    for (const m of models) {
+    for (const { model: m, qualifiedOnly } of models) {
+        if (qualifiedOnly) continue;
         for (const r of (m.routeHandlers || [])) {
             if (!merged.chosenEntries.find(e => e.name === r)) {
                 if (merged.functions.has(r)) {
@@ -1121,7 +1317,7 @@ export function buildSequenceMessages(model: FileModel): SequenceData {
                         fromFn: c.to, fromFile: fn.filePath,
                         // toFn/toFile/toParticipantKey = the callee (source of return)
                         // For external calls, use fromParticipantKey; for internal calls, use callee's file
-                        toFn: c.fromParticipantKey ? undefined : (c.from || undefined),
+                        toFn: c.fromParticipantKey ? undefined : (c.from ? fnNameOfKey(c.from) : undefined),
                         toFile: c.fromParticipantKey ? undefined : (calleeFn?.filePath || fn.filePath),
                         toParticipantKey: c.fromParticipantKey,
                         label: c.label, raw: c.raw,
@@ -1139,7 +1335,8 @@ export function buildSequenceMessages(model: FileModel): SequenceData {
                     emittedKeys.add(key);
                     messages.push({
                         fromFn: fn.name, fromFile: fn.filePath,
-                        toFn: c.to, toFile: targetFn.filePath,
+                        // F63: a file-qualified key (`file::name`) stands for the function `name` in `file`.
+                        toFn: fnNameOfKey(c.to), toFile: targetFn.filePath,
                         label: c.label, raw: c.raw,
                         styleKind: 'normal', key,
                     });
@@ -1183,6 +1380,7 @@ export function buildSequenceMessages(model: FileModel): SequenceData {
     return {
         participants: allParticipants.concat([...pseudoParticipants.values()]),
         internalFunctions: [...internalFunctions.values()],
+        entries: model.chosenEntries.map((f) => ({ filePath: f.filePath, name: f.name })),
         messages,
     };
 }
@@ -1222,8 +1420,9 @@ export function buildSequenceDiff(oldCode: string, newCode: string, filePath: st
             // Issue 407: promote matching function from the full function map
             // if filter missed the target in chosenEntries.
             if (filtered.length === 0) {
-                for (const fn of model.functions.values()) {
-                    if (matches(fn)) filtered.push(fn);
+                for (const [k, fn] of model.functions) {
+                    // F63: functions reached only through a resolved call (`file::name`) are never the entry.
+                    if (!k.includes(QUALIFIED_SEP) && matches(fn)) filtered.push(fn);
                 }
             }
             if (filtered.length > 0) model.chosenEntries = filtered;
@@ -1496,8 +1695,9 @@ export function buildSequenceGraph(
             // matching function from the full functions map so the graph is
             // still per-handler.
             if (filtered.length === 0) {
-                for (const fn of model.functions.values()) {
-                    if (matches(fn)) filtered.push(fn);
+                for (const [k, fn] of model.functions) {
+                    // F63: functions reached only through a resolved call (`file::name`) are never the entry.
+                    if (!k.includes(QUALIFIED_SEP) && matches(fn)) filtered.push(fn);
                 }
             }
             if (filtered.length > 0) {
@@ -1670,7 +1870,9 @@ export function buildSequenceGraph(
 
             if (resolver) {
                 try {
-                    const resolved = resolver(importPath, filePath);
+                    // F63: resolve from the file that wrote the import (a service's `require('../models')`), not
+                    // from the route file the diagram starts at.
+                    const resolved = resolver(importPath, p.fromFile ?? filePath);
                     if (resolved && resolved.filePath) {
                         pAnchorPath = resolved.filePath;
                         resolvedOwnFile = true;
@@ -1836,7 +2038,15 @@ export function buildSequenceGraph(
 
     const graphId = entryHandlerName ? `sequence:${filePath}:${entryHandlerName}` : `sequence:${filePath}`;
     normalizeAnchorPaths(prunedNodes, anchors, snapshotFiles); // #862 — relative anchor paths
-    return { graphId, type: 'sequence', nodes: prunedNodes, edges, anchors, meta: { filePath, fileName, handlerName: entryHandlerName } };
+    // F63: the functions this diagram starts at, so a reader (get_impact_of_change) can tell the handler from the
+    // other participants, which carry symbols too. Synthesized route delegators (`route:x`) are left out.
+    const entryAnchorMap: Record<string, Anchor> = {};
+    (seq.entries ?? []).forEach((e, i) => {
+        if (e.filePath && !e.name.startsWith('route:')) entryAnchorMap[`e${i}`] = { filePath: e.filePath, symbol: e.name };
+    });
+    normalizeAnchorPaths([], entryAnchorMap, snapshotFiles);
+    const entryAnchors = Object.values(entryAnchorMap);
+    return { graphId, type: 'sequence', nodes: prunedNodes, edges, anchors, meta: { filePath, fileName, handlerName: entryHandlerName, entryAnchors } };
 }
 
 /**

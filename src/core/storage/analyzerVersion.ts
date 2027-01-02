@@ -43,12 +43,20 @@
  *      first function, and imports through barrel files (`require('../services')`,
  *      `export * from`, `export * as ns from`, `module.exports.x = require(...)`)
  *      reach the file that defines the function (F60). Fewer functions are
- *      reported dead, and feature clusters can regroup.
+ *      reported dead, and feature clusters can regroup. Released in 9.4.5.
+ *   6  JS/TS sequence diagrams: a call through an imported receiver
+ *      (`authService.login()` from a barrel `require('../services')`) goes to
+ *      the file that defines the function and continues there, instead of
+ *      stopping at a `services` participant; a same-named function in another
+ *      file no longer captures it (no more self-calls), and its return message
+ *      comes from the same participant; a call into an npm package stays on the
+ *      package; an import participant is anchored from the file that imports it
+ *      (F63).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.
  */
-export const ANALYZER_VERSION = 5;
+export const ANALYZER_VERSION = 6;
 
 /** Key of the stamp in the `settings` table. `SqliteStore.clear()` wipes that
  *  table, in old builds too, so a full rebuild by any version drops the stamp. */

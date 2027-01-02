@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Sequence diagrams and `get_entrypoint_pack` follow calls through index files.** A controller's services loaded
+  through `require('../services')` or `export * as x from` show up as their own files, with the calls inside them,
+  instead of one `services` participant; `userService.createUser()` is no longer drawn as the controller calling
+  its own `createUser`; calls into npm packages stay on the package. `get_impact_of_change` answers are unchanged.
+  Indexes are rebuilt once on upgrade.
+
 ### Changed
 
 - **Compact JSON answers.** Tools and resources answer with compact JSON instead of indented JSON: about a quarter

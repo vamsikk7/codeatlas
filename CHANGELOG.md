@@ -4,6 +4,17 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sequence diagrams follow calls through index files (F63).** When a controller loaded its services through an
+  index file (`const { authService } = require('../services')`), the diagram stopped at one `services` box, anchored
+  to the route file. It now goes into `auth.service.js`, `token.service.js` and onward, as deep as the calls go
+  (js-express login: controller → auth service → user service → model; then token service → jwt, model). A call
+  through a receiver also no longer lands on a same-named function elsewhere, which drew
+  `userService.createUser()` as the controller calling itself; a call into an npm package stays on the package;
+  return arrows come from the function that returns; imported modules are anchored to the right file. Indexes are
+  rebuilt once on upgrade.
+
 ### Changed
 
 - **MCP answers are compact JSON (F65).** Every MCP tool and resource used to answer with indented JSON. It now

@@ -624,10 +624,18 @@ export function getImpactOfChange(snapshot: Snapshot, filePath: string, function
         // (the controller function a route file points at).
         const handlers = new Set<string>();
         if (a.handlerName) handlers.add(keyOf(a.filePath, a.handlerName));
-        for (const n of seq?.nodes ?? []) {
-            const anchor = n.anchor as { filePath?: string; symbol?: string; fallback?: boolean } | undefined;
-            if (n.type === 'participant' && anchor?.filePath && anchor.symbol && !anchor.fallback) {
-                handlers.add(keyOf(anchor.filePath, anchor.symbol));
+        // F63: JS/TS sequences record the functions they start at (`meta.entryAnchors`); their other participants
+        // (the services a controller calls) carry symbols too and are not the handler. Graphs without the list
+        // (other languages' builders) keep the participant rule.
+        const entryAnchors = (seq?.meta as { entryAnchors?: Array<{ filePath?: string; symbol?: string }> } | undefined)?.entryAnchors;
+        if (Array.isArray(entryAnchors)) {
+            for (const e of entryAnchors) if (e?.filePath && e.symbol) handlers.add(keyOf(e.filePath, e.symbol));
+        } else {
+            for (const n of seq?.nodes ?? []) {
+                const anchor = n.anchor as { filePath?: string; symbol?: string; fallback?: boolean } | undefined;
+                if (n.type === 'participant' && anchor?.filePath && anchor.symbol && !anchor.fallback) {
+                    handlers.add(keyOf(anchor.filePath, anchor.symbol));
+                }
             }
         }
 

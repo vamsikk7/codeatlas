@@ -300,6 +300,26 @@ describe('contextPack', () => {
                 .toEqual(['/v1/auth/login', '/v1/auth/logout', '/v1/auth/refreshTokens']);
         });
 
+        it('a service drawn in the sequence is not the handler when the graph records its entries (F63)', () => {
+            // Since F63 the sequence draws the services a controller calls, anchored to a symbol like the
+            // controller. The graph's meta.entryAnchors says which participant is the route's handler.
+            const snap = authSnapshot();
+            const tok = 'src/services/token.service.js';
+            for (const g of Object.values<any>(snap.graphs ?? {})) {
+                const name = String(g.graphId).split(':').pop();
+                // login and refreshTokens reach the token service, so their diagrams draw it
+                if (name !== 'logout') g.nodes.push({ id: 'p5', type: 'participant', label: 'token.service.js', anchor: { filePath: tok, symbol: 'generateAuthTokens' } });
+                g.meta = { entryAnchors: [{ filePath: 'src/controllers/auth.controller.js', symbol: name }] };
+            }
+            const impact = getImpactOfChange(snap, tok);
+            expect(impact.entryPoints.map((e) => [e.route, e.reachedBy])).toEqual([
+                ['/v1/auth/login', 'call-graph'],
+                ['/v1/auth/refreshTokens', 'call-graph'],
+            ]);
+            expect(routesOf(getImpactOfChange(snap, 'src/controllers/auth.controller.js', 'login'))).toEqual(['/v1/auth/login']);
+            expect(getImpactOfChange(snap, 'src/controllers/auth.controller.js', 'login').entryPoints[0].reachedBy).toBe('handler');
+        });
+
         it('says how each route is reached (F60)', () => {
             const impact = getImpactOfChange(authSnapshot(), 'src/services/token.service.js', 'verifyToken');
             expect(impact.entryPoints[0].via).toEqual([
