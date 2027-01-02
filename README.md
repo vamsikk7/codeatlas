@@ -5,6 +5,7 @@ server with 40 tools that Claude Code, Codex, Cursor and VS Code can query inste
 machine: no account, no analytics, no server of ours. Free and open source (Apache 2.0).
 
 [Website](https://www.codeatlas.live) · [Docs](https://www.codeatlas.live/docs) ·
+[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=codeatlaslive.codeatlas-live) ·
 [Open VSX](https://open-vsx.org/extension/codeatlaslive/codeatlas-live) ·
 [npm](https://www.npmjs.com/package/@codeatlas/mcp) · [For AI assistants](https://www.codeatlas.live/llms-full.txt)
 
