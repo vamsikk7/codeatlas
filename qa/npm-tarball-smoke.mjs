@@ -27,7 +27,15 @@ const home = path.join(work, 'home');
 fs.mkdirSync(home);
 const env = { ...process.env, HOME: home, USERPROFILE: home, CODEATLAS_NO_POSTINSTALL: '1', CODEATLAS_TELEMETRY: '0', DO_NOT_TRACK: '1', npm_config_cache: path.join(work, 'npm-cache') };
 const results = [];
-const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
+const check = (name, ok, detail = '') => {
+    results.push({ name, ok, detail });
+    console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+    // Job logs need a GitHub login; annotations are public (the CI failure of 2027-01-02 showed only "exit code 1").
+    if (!ok && process.env.GITHUB_ACTIONS) {
+        const msg = `${name}${detail ? `: ${detail}` : ''}`.replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A').slice(0, 900);
+        console.log(`::error title=npm tarball smoke (${process.version})::${msg}`);
+    }
+};
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 // 1. The tarball: given, or packed from the package directory.
