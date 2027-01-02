@@ -50,6 +50,8 @@ copyFile('mcp-server.js', 'mcp-server.js');
 // #850 / ADR-044 — review-pr subcommand lives in a sibling bundle so the
 // server bundle's zod module-init order stays untouched.
 copyFile('review-pr-cli.js', 'review-pr-cli.js');
+// F69 / ADR-044 — `routes` subcommand, same zod-isolation rationale.
+copyFile('routes-cli.js', 'routes-cli.js');
 // #954 / ADR-044 — run_review's engine in a sibling bundle, same zod-isolation rationale.
 copyFile('run-review.js', 'run-review.js');
 copyFile('postinstall-hint.js', 'postinstall-hint.js');

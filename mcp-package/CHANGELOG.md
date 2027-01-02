@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- **`routes` subcommand.** `npx -y @codeatlas/mcp routes [folder] [--all] [--json]` prints every route (method,
+  path, handler, file) and exits, without writing into the project.
+
 ### Fixed
 
 - **Sequence diagrams and `get_entrypoint_pack` follow calls through index files.** A controller's services loaded

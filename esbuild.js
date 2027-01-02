@@ -165,6 +165,26 @@ const reviewPrCliConfig = {
 };
 
 /**
+ * F69 / ADR-044 — `codeatlas-mcp routes` (print every route and exit). It builds an index with the sync
+ * orchestrator; pulled into mcp-server.js (even behind a dynamic import) that graph reordered zod's module init and
+ * the server crashed at load (2027-01-02). Separate bundle, loaded via runtime `require(__dirname +
+ * '/routes-cli.js')` only when the subcommand fires.
+ */
+/** @type {import('esbuild').BuildOptions} */
+const routesCliConfig = {
+    ...reviewPrCliConfig,
+    entryPoints: ['./src/mcp/routesCli.ts'],
+    outfile: './dist/routes-cli.js',
+    plugins: [{
+        name: 'codeatlas-vscode-shim-routes',
+        setup(build) {
+            const shimPath = path.join(__dirname, 'src', '__mocks__', 'vscode.ts');
+            build.onResolve({ filter: /^vscode$/ }, () => ({ path: shimPath }));
+        },
+    }],
+};
+
+/**
  * #954 / ADR-044 — `run_review` MCP tool engine. Same isolation rationale as
  * reviewPrCli above: the review engine (perEntryReviewer/projectLevelReviewer)
  * uses zod, which must NOT enter the mcp-server bundle. Built separately and
@@ -219,6 +239,7 @@ async function main() {
         await esbuild.build(mcpServerConfig);
         await esbuild.build(repoWorkerConfig);
         await esbuild.build(reviewPrCliConfig);
+        await esbuild.build(routesCliConfig);
         await esbuild.build(runReviewConfig);
         await esbuild.build(postinstallHintConfig);
         copyWasm();

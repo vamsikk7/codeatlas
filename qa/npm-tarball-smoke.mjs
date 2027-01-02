@@ -52,7 +52,7 @@ const inst = spawnSync(npm, ['install', '--ignore-scripts', '--no-audit', '--no-
 check('npm install (scripts off)', inst.status === 0, inst.status === 0 ? '' : inst.stderr.slice(-400));
 const pkgDir = path.join(prefix, 'node_modules', '@codeatlas', 'mcp');
 const bundle = path.join(pkgDir, 'dist', 'mcp-server.js');
-for (const rel of ['dist/mcp-server.js', 'dist/review-pr-cli.js', 'dist/run-review.js', 'dist/sql-wasm.wasm', 'dist/tree-sitter.wasm', 'dist/webview-ui/dist/index.html']) {
+for (const rel of ['dist/mcp-server.js', 'dist/review-pr-cli.js', 'dist/routes-cli.js', 'dist/run-review.js', 'dist/sql-wasm.wasm', 'dist/tree-sitter.wasm', 'dist/webview-ui/dist/index.html']) {
     check(`installed ${rel}`, fs.existsSync(path.join(pkgDir, rel)));
 }
 check('installed chokidar (browser-mode file watcher)', fs.existsSync(path.join(prefix, 'node_modules', 'chokidar', 'package.json')));
@@ -81,6 +81,12 @@ check('--version', ver.status === 0 && ver.stdout.trim().startsWith(pkgVersion),
 //    argument parsing (exit 2), not at "Cannot find module" (exit 1).
 const rp = run(['review-pr']);
 check('review-pr loads review-pr-cli.js', rp.status === 2 && /review-pr:/.test(rp.stderr) && !/Cannot find module/.test(rp.stderr), `exit ${rp.status}: ${rp.stderr.trim().split('\n')[0] ?? ''}`);
+
+// 4b. routes (F69) loads its sibling bundle and lists the workspace's routes without writing into it.
+const rt = run(['routes', ws], 120_000);
+check('routes lists the workspace routes', rt.status === 0 && /GET\s+\/health/.test(rt.stdout) && /POST\s+\/users/.test(rt.stdout) && !/Cannot find module/.test(rt.stderr),
+    `exit ${rt.status}: ${(rt.stdout + rt.stderr).trim().split('\n').slice(0, 2).join(' | ')}`);
+check('routes writes nothing into the project', !fs.readdirSync(ws).some((f) => f.startsWith('.codeatlas')));
 
 // 5. run_review's engine loads.
 const rr = spawnSync(process.execPath, ['-e', `const m = require(${JSON.stringify(path.join(pkgDir, 'dist', 'run-review.js'))}); process.exit(typeof m.runReviewOnSnapshot === 'function' ? 0 : 3)`], { cwd: prefix, env, encoding: 'utf-8', timeout: 60_000 });

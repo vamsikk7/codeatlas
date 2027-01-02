@@ -49,6 +49,7 @@
   "files": [
     "dist/mcp-server.js",
     "dist/review-pr-cli.js",
+    "dist/routes-cli.js",
     "dist/run-review.js",
     "dist/postinstall-hint.js",
     "dist/sql-wasm.wasm",

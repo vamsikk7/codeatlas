@@ -39,7 +39,7 @@ const SERVER_VERSION = (() => {
 // Anything else is treated as a workspace path → run the MCP server.
 const subcommand = process.argv[2];
 if (subcommand === 'setup' || subcommand === 'doctor' || subcommand === 'teardown'
-    || subcommand === 'review-pr'
+    || subcommand === 'review-pr' || subcommand === 'routes'
     || subcommand === '--version' || subcommand === '-V'
     || subcommand === '--help' || subcommand === '-h') {
     void (async () => {
@@ -60,6 +60,16 @@ if (subcommand === 'setup' || subcommand === 'doctor' || subcommand === 'teardow
             if (subcommand === 'doctor') {
                 const { runDoctor } = await import('./setup/doctor');
                 const code = await runDoctor();
+                process.exit(code);
+            }
+            if (subcommand === 'routes') {
+                // F69: index once into a temp folder and print every route (--all: every entry point; --json).
+                // INVARIANT (ADR-044): loaded from the SIBLING bundle at runtime, never bundled into mcp-server.js:
+                // the indexing graph reorders zod's module init and the server crashes at load.
+                const pathMod = await import('path');
+                // eslint-disable-next-line @typescript-eslint/no-var-requires
+                const { runRoutes } = require(pathMod.join(__dirname, 'routes-cli.js')) as typeof import('./routesCli');
+                const code = await runRoutes(process.argv.slice(3));
                 process.exit(code);
             }
             if (subcommand === 'teardown') {
@@ -404,6 +414,11 @@ Usage:
   codeatlas-mcp doctor                Diagnostic dump (platform, Node version,
                                       detected clients, daemon status,
                                       setup-marker contents).
+  codeatlas-mcp routes [workspace]    Print every HTTP route (method, path,
+      [--all] [--json]                handler, file) and exit. --all adds jobs,
+                                      consumers, CLI commands, migrations and
+                                      screens; --json prints an array. Writes
+                                      nothing into the project.
   codeatlas-mcp teardown [workspace]  Remove the daemon for this workspace.
                                       Does NOT remove MCP client configs.
   codeatlas-mcp review-pr [repoPath]  One-shot PR review commenter (run it from

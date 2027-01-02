@@ -31,6 +31,9 @@ npx -y @codeatlas/mcp . --browser
 
 It indexes the folder into `.codeatlas-sa/` and opens the diagrams on localhost.
 
+**Just the routes.** `npx -y @codeatlas/mcp routes` prints every HTTP route of the project (method, path, handler,
+file) and exits; `--all` adds jobs, consumers, CLI commands, migrations and screens, `--json` prints an array.
+
 **In your editor.** Install **CodeAtlas** from [Open VSX](https://open-vsx.org/extension/codeatlaslive/codeatlas-live)
 in VS Code, Cursor, Windsurf or VSCodium. It indexes the workspace on launch; run **CodeAtlas: Open in Browser**.
 

@@ -106,6 +106,16 @@ npx -y @codeatlas/mcp review-pr . --base <base-sha> --head <head-sha> \
 npx -y @codeatlas/mcp --help
 ```
 
+## List every route
+
+```bash
+npx -y @codeatlas/mcp routes            # HTTP routes of the current folder: method, path, handler, file
+npx -y @codeatlas/mcp routes ../api --all --json   # every entry point of another folder, as JSON
+```
+
+It indexes into a temporary folder, prints the list and exits: nothing is written into the project, and a running
+CodeAtlas server is not disturbed.
+
 ## Cross-platform support
 
 | OS | Daemon mechanism | Auto-start on login |

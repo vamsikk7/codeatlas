@@ -4,6 +4,12 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`npx -y @codeatlas/mcp routes` (F69).** Prints every HTTP route of a project (method, path, handler, file) and
+  exits; `--all` adds the other entry points, `--json` prints an array. It indexes into a temporary folder, so
+  nothing is written into the project.
+
 ### Fixed
 
 - **Sequence diagrams follow calls through index files (F63).** When a controller loaded its services through an
