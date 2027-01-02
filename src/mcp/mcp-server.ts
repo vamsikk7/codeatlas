@@ -70,6 +70,9 @@ if (subcommand === 'setup' || subcommand === 'doctor' || subcommand === 'teardow
                 // eslint-disable-next-line @typescript-eslint/no-var-requires
                 const { runRoutes } = require(pathMod.join(__dirname, 'routes-cli.js')) as typeof import('./routesCli');
                 const code = await runRoutes(process.argv.slice(3));
+                // Writes to a pipe are asynchronous on macOS: let stdout drain before exiting, or a large
+                // `routes --json` read by a slow consumer is cut off.
+                await new Promise<void>((resolve) => process.stdout.write('', () => resolve()));
                 process.exit(code);
             }
             if (subcommand === 'teardown') {
