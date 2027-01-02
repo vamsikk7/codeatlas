@@ -7,7 +7,8 @@
  * copied once per version to ~/.config/codeatlas/runtime/<version>/ and the service points at that copy. A local
  * `npm install` (node_modules in the repository) is already stable and is used as it is.
  *
- * Older version folders are kept: another workspace's service may still use one.
+ * Each copy is about 34 MB. After a copy, older version folders that no installed service file references are
+ * removed; one that another workspace's service still runs from is kept.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -36,5 +37,34 @@ export function stableServerPath(mcpServerJs: string, homeDir: string = os.homed
     fs.cpSync(nodeModules, path.join(staging, 'node_modules'), { recursive: true });
     fs.rmSync(dest, { recursive: true, force: true });
     fs.renameSync(staging, dest);
+    try { pruneRuntimes(path.dirname(dest), version, homeDir); } catch { /* best-effort */ }
     return { path: destJs, copiedTo: dest };
+}
+
+/** Service files setup writes (LaunchAgents, systemd user units, Windows task XML), read as text. */
+function serviceFileTexts(homeDir: string): string[] {
+    const xdg = process.env.XDG_CONFIG_HOME && process.env.XDG_CONFIG_HOME.length > 0 ? process.env.XDG_CONFIG_HOME : path.join(homeDir, '.config');
+    const dirs = [path.join(homeDir, 'Library', 'LaunchAgents'), path.join(xdg, 'systemd', 'user'), path.join(homeDir, '.config', 'codeatlas', 'logs')];
+    const out: string[] = [];
+    for (const d of dirs) {
+        let names: string[] = [];
+        try { names = fs.readdirSync(d); } catch { continue; }
+        for (const n of names) {
+            if (!n.includes('codeatlas')) continue;
+            try { out.push(fs.readFileSync(path.join(d, n), 'utf-8')); } catch { /* unreadable: ignore */ }
+        }
+    }
+    return out;
+}
+
+/** Remove runtime version folders other than `keep` that no service file mentions. */
+function pruneRuntimes(root: string, keep: string, homeDir: string): void {
+    const texts = serviceFileTexts(homeDir);
+    for (const v of fs.readdirSync(root)) {
+        if (v === keep || v.includes('.tmp-')) continue;
+        const dir = path.join(root, v);
+        if (texts.some((t) => t.includes(dir + path.sep) || t.includes(dir + '/'))) continue;
+        assertSafeWrite(dir);
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 }

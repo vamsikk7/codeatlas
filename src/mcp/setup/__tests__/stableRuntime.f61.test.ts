@@ -59,4 +59,14 @@ describe('stable runtime for the background service (F61)', () => {
         expect(stableServerPath(local, home)).toEqual({ path: local });
         expect(fs.existsSync(path.join(home, '.config'))).toBe(false);
     });
+
+    it('removes older versions no service uses, keeps one a service still runs from', () => {
+        const root = path.join(home, '.config', 'codeatlas', 'runtime');
+        for (const v of ['5.9.7', '5.9.8']) fs.mkdirSync(path.join(root, v, 'node_modules'), { recursive: true });
+        const agents = path.join(home, 'Library', 'LaunchAgents');
+        fs.mkdirSync(agents, { recursive: true });
+        fs.writeFileSync(path.join(agents, 'com.codeatlas.codeatlas-mcp-abc.plist'), `<string>${path.join(root, '5.9.7', 'node_modules', '@codeatlas', 'mcp', 'dist', 'mcp-server.js')}</string>`);
+        stableServerPath(fakeNpxInstall('5.9.9'), home);
+        expect(fs.readdirSync(root).sort()).toEqual(['5.9.7', '5.9.9']);
+    });
 });

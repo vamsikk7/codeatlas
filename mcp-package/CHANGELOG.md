@@ -19,7 +19,8 @@
   of `handler`.
   Indexes are rebuilt once on upgrade.
 - **The background service no longer lives in the npx cache.** After `npx -y @codeatlas/mcp setup` it runs from a
-  copy under `~/.config/codeatlas/runtime/<version>/`, so cleaning npm's cache no longer breaks it.
+  copy under `~/.config/codeatlas/runtime/<version>/` (about 34 MB; versions no service uses are removed), so
+  cleaning npm's cache no longer breaks it. A service set up with 5.4.6 or earlier: run `setup` again to move it.
 - **`setup` and `doctor` print commands you can run.** Run through npx, they print `npx -y @codeatlas/mcp doctor`
   (not `codeatlas-mcp doctor`, which needs an install). `doctor` shows the repository's `.vscode/mcp.json` and the
   background service's port after `setup`. With no client found, the list of supported clients includes Gemini CLI.

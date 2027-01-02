@@ -86,6 +86,10 @@ Each install is bound to ONE workspace. Global installs (`npm i -g`) are blocked
 
 ## After install
 
+When `setup` runs through npx, the background service runs CodeAtlas from a copy in
+`~/.config/codeatlas/runtime/<version>/` (about 34 MB), so cleaning npm's cache does not break it; versions no
+service uses are removed when a newer one is copied.
+
 ```bash
 # See what got configured, and the daemon status:
 npx -y @codeatlas/mcp doctor

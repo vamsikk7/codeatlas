@@ -26,7 +26,9 @@ All notable changes to the CodeAtlas extension are documented here.
   rebuilt once on upgrade.
 - **The background service survives npm cache cleanups (F61).** `npx -y @codeatlas/mcp setup` pointed the service
   at npm's npx cache, which npm may clean; the service then failed at every login. It now runs from a copy under
-  `~/.config/codeatlas/runtime/<version>/`, made once per version. A local `npm install` is used as it is.
+  `~/.config/codeatlas/runtime/<version>/` (about 34 MB), made once per version; older versions no service uses are
+  removed. A local `npm install` is used as it is. A service set up with 5.4.6 or earlier keeps pointing into the npx
+  cache until you run `npx -y @codeatlas/mcp setup` again.
 - **Setup and doctor name commands you can run (F67, F68).** Through npx, setup's closing lines said
   `codeatlas-mcp doctor`, a command that exists only after an install; they now say `npx -y @codeatlas/mcp doctor`
   (and point at the background service's URL). Doctor found the repository's `.vscode/mcp.json` ("not created yet")
