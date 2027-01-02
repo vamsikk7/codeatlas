@@ -55,6 +55,8 @@
  *      (the controller's `createUser`, not the service's). A handler a route
  *      delegator already reaches gets no second arrow
  *      straight from the client (F62).
+ *      FastAPI routers mounted in another file get the mount prefix
+ *      (`app.include_router(r, prefix=settings.API_V1_STR)` → `/api/v1/...`) (F70).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.

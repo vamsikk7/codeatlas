@@ -12,6 +12,10 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ### Fixed
 
+- **FastAPI routes include the prefix they are mounted under (F70).** A router included from another file with
+  `app.include_router(router, prefix=…)` lost that prefix: full-stack-fastapi-template's routes read `/items`
+  instead of `/api/v1/items`. Literal prefixes and settings constants (`settings.API_V1_STR`) are followed, through
+  nested routers; editing the prefix updates the routes.
 - **Sequence diagrams follow calls through index files (F63).** When a controller loaded its services through an
   index file (`const { authService } = require('../services')`), the diagram stopped at one `services` box, anchored
   to the route file. It now goes into `auth.service.js`, `token.service.js` and onward, as deep as the calls go

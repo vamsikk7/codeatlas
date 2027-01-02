@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- **FastAPI mount prefixes.** Routes of a router mounted with `include_router(router, prefix=…)` in another file
+  carry that prefix (`/api/v1/items`, not `/items`), including a prefix read from a settings constant.
 - **Sequence diagrams and `get_entrypoint_pack` follow calls through index files.** A controller's services loaded
   through `require('../services')` or `export * as x from` show up as their own files, with the calls inside them,
   instead of one `services` participant; `userService.createUser()` is no longer drawn as the controller calling

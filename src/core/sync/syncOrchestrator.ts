@@ -36,6 +36,7 @@ import { GraphMutationQueue } from './graphMutationQueue';
 // import only types + stdlib — no cycle risk in a static import.
 import { weaveMiddlewareParticipants } from '../graph/sequenceMiddlewareWeaver';
 import { applyDjangoGlobalMiddleware } from '../parser/djangoMiddleware';
+import { applyPythonMountPrefixes } from '../parser/pythonMountPrefixes';
 import { resolveRailsControllerAnchors } from '../parser/railsControllerAnchor';
 import { resolveDjangoViewAnchors } from '../parser/djangoViewAnchor';
 import { resolveGoHandlerAnchors } from '../parser/goHandlerAnchor';
@@ -758,6 +759,22 @@ export class SyncOrchestrator {
         this.progressCallbacks.push(callback);
     }
 
+    /** F70: apply FastAPI cross-file mount prefixes to the working apiIndex (idempotent through rawRoute). */
+    private applyPythonMounts(edited?: { path: string; code: string }): void {
+        const working = this.store.getWorking();
+        const pyFileContents = new Map<string, string>();
+        for (const [relPath, rec] of Object.entries(working.files)) {
+            if (!relPath.endsWith('.py')) continue;
+            // Lazy content (BUG-EXPLORE-1): after a save only the rebuilt file keeps `content` in memory.
+            const content = rec.content ?? this.store.getFileContent('working', relPath);
+            if (content) pyFileContents.set(relPath, content);
+        }
+        if (edited) pyFileContents.set(edited.path, edited.code);
+        if (pyFileContents.size === 0) return;
+        const patched = applyPythonMountPrefixes(working.apiIndex, pyFileContents);
+        if (patched !== working.apiIndex) this.store.replaceWorkingApiIndex(patched);
+    }
+
     private emitProgress(phase: string, progress: number, message: string): void {
         for (const cb of this.progressCallbacks) cb(phase, progress, message);
     }
@@ -1412,6 +1429,12 @@ export class SyncOrchestrator {
             this.store.replaceWorkingApiIndex(patchedIndex);
         } catch (err: any) {
             this.log(`[Initialize] Mount-prefix patching failed: ${err?.message ?? err}`);
+        }
+        // F70: FastAPI routers mounted in another file (`app.include_router(r, prefix=settings.API_V1_STR)`).
+        try {
+            this.applyPythonMounts();
+        } catch (err: any) {
+            this.log(`[Initialize] Python mount-prefix patching failed: ${err?.message ?? err}`);
         }
 
         // UX-36 (2026-06-04) — Django global MIDDLEWARE cross-file pass.
@@ -2858,6 +2881,17 @@ export class SyncOrchestrator {
                             const w = this.store.getWorking();
                             const reanchoredIndex = resolveGoHandlerAnchors(w.apiIndex, w.files);
                             if (reanchoredIndex !== w.apiIndex) this.store.replaceWorkingApiIndex(reanchoredIndex);
+                        }
+                    }
+
+                    // F70: re-apply FastAPI cross-file mount prefixes, or an edited route file loses `/api/v1` and
+                    // every route in it reads as added (the BUG-EXPLORE-1 class). The edited file's new source is
+                    // passed in: route anchors are offsets into it, and its stored record may still hold the old one.
+                    if (relativePath.endsWith('.py')) {
+                        try {
+                            this.applyPythonMounts({ path: relativePath, code });
+                        } catch {
+                            // best-effort, like the JS mount pass
                         }
                     }
 
