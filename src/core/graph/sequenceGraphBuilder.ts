@@ -1124,7 +1124,28 @@ export function collectMultiFileModel(rootCode: string, rootFilePath: string, re
             }
             for (const [k, v] of m.functions.entries()) merged.functions.set(qualifiedFnKey(mPath, k), v);
         } else {
-            for (const [k, v] of m.functions.entries()) merged.functions.set(k, v);
+            // F63: the first file to define a name keeps the bare key (files are traversed from the entry outward,
+            // so the controller comes before the service it calls); a later same-named function gets its
+            // file-qualified key, and calls inside its own file go to it. It used to replace the earlier one, so
+            // `router.post('/', userController.createUser)` drew user.service's `createUser` as the handler.
+            const shadowed = new Set<string>();
+            for (const [k, v] of m.functions.entries()) {
+                const held = merged.functions.get(k);
+                if (held && held !== v) {
+                    merged.functions.set(qualifiedFnKey(mPath, k), v);
+                    shadowed.add(k);
+                } else {
+                    merged.functions.set(k, v);
+                }
+            }
+            if (shadowed.size) {
+                for (const fn of m.functions.values()) {
+                    for (const c of fn.calls) {
+                        if (c.category === 'internal' && c.to && shadowed.has(c.to)) c.to = qualifiedFnKey(mPath, c.to);
+                        if (c.isReturn && c.from && shadowed.has(c.from)) c.from = qualifiedFnKey(mPath, c.from);
+                    }
+                }
+            }
             for (const [k, v] of m.topVars.entries()) merged.topVars.set(k, v);
             for (const [k, v] of m.participantAliases.entries()) merged.participantAliases.set(k, v);
             for (const [k, v] of (m.importsByLocal || new Map()).entries()) merged.importsByLocal!.set(k, v);

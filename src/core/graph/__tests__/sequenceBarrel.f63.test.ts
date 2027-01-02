@@ -111,6 +111,28 @@ module.exports = { createUser, getUserById, getUserByEmail };
 `,
 };
 
+const DIRECT: Record<string, string> = {
+    'src/routes/user.route.js': `
+const express = require('express');
+const userController = require('../controllers/user.controller');
+const router = express.Router();
+router.post('/', userController.createUser);
+module.exports = router;
+`,
+    'src/controllers/user.controller.js': `
+const userService = require('../services/user.service');
+const createUser = async (req, res) => {
+  const user = await userService.createUser(req.body);
+  res.status(201).send(user);
+};
+module.exports = { createUser };
+`,
+    'src/services/user.service.js': `
+const createUser = async (body) => ({ id: 1, ...body });
+module.exports = { createUser };
+`,
+};
+
 const ESM: Record<string, string> = {
     'src/routes/auth.route.ts': `
 import { Router } from 'express';
@@ -209,6 +231,13 @@ describe('sequence diagrams through barrels (F63)', () => {
         expect(s.messages).toContainEqual(expect.objectContaining({ from: 'user.controller.js', to: 'user.service.js', label: expect.stringContaining('createUser') }));
         const self = s.messages.filter((m) => m.from === 'user.controller.js' && m.to === 'user.controller.js' && /userService\.createUser/.test(m.label));
         expect(self).toEqual([]);
+    });
+
+    it('without a barrel too: the entry stays the controller and the call goes to the service', () => {
+        const s = seq(DIRECT, 'src/routes/user.route.js', 'createUser');
+        expect(s.messages).toContainEqual(expect.objectContaining({ from: 'user.route.js', to: 'user.controller.js', label: 'createUser()' }));
+        expect(s.messages).toContainEqual(expect.objectContaining({ from: 'user.controller.js', to: 'user.service.js', label: expect.stringContaining('userService.createUser') }));
+        expect(s.messages.filter((m) => m.from === m.to && /userService\.createUser/.test(m.label))).toEqual([]);
     });
 
     it('an ESM `export * as ns` barrel resolves the same way', () => {
