@@ -22,6 +22,7 @@
  * without crashing.
  */
 
+import { stableServerPath } from './stableRuntime';
 import * as path from 'path';
 import * as fs from 'fs';
 import { validateWorkspace } from './workspaceValidator';
@@ -102,14 +103,19 @@ export async function provisionDaemon(opts: ProvisionOptions): Promise<Provision
     const preferred = previousPort ?? 7842;
     const { port, preferredAvailable } = await allocatePort(preferred);
 
+    // F61: never point the service into npm's npx cache, which npm may clean; run from a copy per version.
+    const stable = stableServerPath(mcpServerJs);
     const daemonSpec: DaemonSpec = {
         id,
         workspacePath,
         nodeBin,
-        mcpServerJs,
+        mcpServerJs: stable.path,
         port,
     };
     const installResult = installAndStart(daemonSpec);
+    if (stable.copiedTo) {
+        installResult.notes.push(`The service runs CodeAtlas from ${stable.copiedTo} (a copy outside npm's npx cache, which npm may clean).`);
+    }
 
     let clientsConfigured: ProvisionResult['clientsConfigured'] = [];
     if (writeConfigs) {

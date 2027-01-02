@@ -14,6 +14,8 @@
   instead of one `services` participant; `userService.createUser()` is no longer drawn as the controller calling
   its own `createUser`; calls into npm packages stay on the package. `get_impact_of_change` answers are unchanged.
   Indexes are rebuilt once on upgrade.
+- **The background service no longer lives in the npx cache.** After `npx -y @codeatlas/mcp setup` it runs from a
+  copy under `~/.config/codeatlas/runtime/<version>/`, so cleaning npm's cache no longer breaks it.
 - **`setup` and `doctor` print commands you can run.** Run through npx, they print `npx -y @codeatlas/mcp doctor`
   (not `codeatlas-mcp doctor`, which needs an install). `doctor` shows the repository's `.vscode/mcp.json` and the
   background service's port after `setup`. With no client found, the list of supported clients includes Gemini CLI.
