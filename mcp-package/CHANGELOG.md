@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Compact JSON answers.** Tools and resources answer with compact JSON instead of indented JSON: about a quarter
+  fewer bytes for your agent to read (8 thesis calls on js-express: 20,255 → 15,536 bytes).
+  `CODEATLAS_MCP_PRETTY_JSON=1` brings back the indented form.
+
 ## 5.4.6 - 2027-01-01
 
 Pairs with `codeatlas-live@9.4.5`.

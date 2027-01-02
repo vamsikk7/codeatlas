@@ -162,7 +162,7 @@ npx codeatlas-mcp setup --client-config /path/to/your/tools/mcp-config.json
 ```
 This writes the standard `mcpServers.codeatlas` block into the file you point at, atomically and backed up.
 
-After registering, restart your client. The 40 tools + 8 resources appear alongside its built-ins (`CODEATLAS_MCP_ALL_TOOLS=1` lists all 57, including the UI-only ones).
+After registering, restart your client. The 40 tools + 8 resources appear alongside its built-ins (`CODEATLAS_MCP_ALL_TOOLS=1` lists all 57, including the UI-only ones). Answers are compact JSON; set `CODEATLAS_MCP_PRETTY_JSON=1` to indent them when you read them yourself.
 
 ---
 

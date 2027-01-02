@@ -4,6 +4,13 @@ All notable changes to the CodeAtlas extension are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **MCP answers are compact JSON (F65).** Every MCP tool and resource used to answer with indented JSON. It now
+  sends compact JSON, so your agent reads about a quarter fewer bytes for the same data (measured on the thesis
+  questions over js-express: 20,255 → 15,536 bytes for 8 calls; `get_entrypoint_pack` −31%,
+  `list_entrypoints_paged` −26%). Set `CODEATLAS_MCP_PRETTY_JSON=1` to get the indented form back.
+
 ## [9.4.5] - 2027-01-01
 
 Ships with `@codeatlas/mcp@5.4.6`.

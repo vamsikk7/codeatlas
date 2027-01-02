@@ -1,4 +1,5 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { jsonText } from './jsonText';
 import { waitUntilIndexed, indexingToolResult, isIndexing } from './indexGate';
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { SnapshotStore } from '../core/storage/snapshotStore';
@@ -949,7 +950,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     return {
                         content: [{
                             type: 'text',
-                            text: JSON.stringify({
+                            text: jsonText({
                                 mode: 'single',
                                 primaryRepoId: null,
                                 repos: [{
@@ -961,7 +962,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                                     fileCount: Object.keys(working.files ?? {}).length,
                                     apiCount: Object.keys(working.apiIndex ?? {}).length,
                                 }],
-                            }, null, 2),
+                            }),
                         }],
                     };
                 }
@@ -981,7 +982,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify({
+                        text: jsonText({
                             // UX-58 (2026-06-06) — `mode` reflects the
                             // shape of the workspace, not whether the
                             // aggregator's monorepo.db happens to exist.
@@ -992,7 +993,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                             mode: rows.length > 1 ? 'multi' : 'single',
                             primaryRepoId: multi.primaryRepoId,
                             repos: rows,
-                        }, null, 2),
+                        }),
                     }],
                 };
             } catch (err: any) {
@@ -1012,7 +1013,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     content: [
                         {
                             type: 'text',
-                            text: JSON.stringify(impactResult, null, 2),
+                            text: jsonText(impactResult),
                         },
                     ],
                 };
@@ -1092,7 +1093,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     content: [
                         {
                             type: 'text',
-                            text: JSON.stringify(result, null, 2),
+                            text: jsonText(result),
                         },
                     ],
                 };
@@ -1131,7 +1132,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     }
                 }
                 const eps = listEntryPoints(snap, filter);
-                return { content: [{ type: 'text', text: JSON.stringify(eps, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(eps) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1182,7 +1183,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                         }],
                     };
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(pack, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(pack) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1194,7 +1195,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const scopedStore = resolveStoreForRepo(args);
                 const baseline = scopedStore.getBaseline();
                 const summary = getDiffSummary(snap, baseline);
-                return { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(summary) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1212,7 +1213,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     getFileContent: (fp: string) => scopedStore.getFileContent('working', fp),
                 });
                 if (name === 'list_overlays') {
-                    return { content: [{ type: 'text', text: JSON.stringify(svc.stateMessage().overlays, null, 2) }] };
+                    return { content: [{ type: 'text', text: jsonText(svc.stateMessage().overlays) }] };
                 }
                 const id = String((args as any)?.id ?? '');
                 const raw = await svc.rawPoints(id);
@@ -1222,7 +1223,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const payload = raw.points.length === 0
                     ? { points: [], empty: true, emptyHint: raw.emptyHint }
                     : { points: raw.points, empty: false };
-                return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(payload) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1256,7 +1257,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     working: snap, baseline, coverage, crossRepoEdges, repoName,
                     maxDepth: (args as any)?.maxDepth,
                 });
-                return { content: [{ type: 'text', text: JSON.stringify(scope, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(scope) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1267,7 +1268,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const { filePath, functionName } = args as any;
                 const snap = resolveSnap(args);
                 const result = getImpactOfChange(snap, filePath, functionName);
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1283,7 +1284,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     minScore,
                     requireAll,
                 });
-                return { content: [{ type: 'text', text: JSON.stringify(results, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(results) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1330,7 +1331,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 } else {
                     status.workspaceMode = 'single';
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(status, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(status) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1341,7 +1342,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const snap = resolveSnap(args);
                 const report = getHealthReport(snap);
                 if (!report) return { content: [{ type: 'text', text: '{"note":"no health report in snapshot — workspace may not have been analysed yet"}' }] };
-                return { content: [{ type: 'text', text: JSON.stringify(report, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(report) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1358,7 +1359,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 if (!result) {
                     return { isError: true, content: [{ type: 'text', text: `Function not found: ${filePath}::${symbolName}` }] };
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1369,7 +1370,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const { fromFile, fromFn, toFile, toFn, maxDepth } = args as any;
                 const snap = resolveSnap(args);
                 const result = traceCallPath(snap, fromFile, fromFn, toFile, toFn, maxDepth);
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1380,7 +1381,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const snap = resolveSnap(args);
                 const scopedStore = resolveStoreForRepo(args);
                 const result = getApiSurfaceDiff(snap, scopedStore.getBaseline());
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1410,7 +1411,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify({ mode, count: lite.length, steps: lite }, null, 2),
+                        text: jsonText({ mode, count: lite.length, steps: lite }),
                     }],
                 };
             } catch (err: any) {
@@ -1435,7 +1436,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify(result, null, 2),
+                        text: jsonText(result),
                     }],
                 };
             } catch (err: any) {
@@ -1453,7 +1454,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     bearerToken: a.bearerToken,
                     maxEvents: a.maxEvents, maxDurationMs: a.maxDurationMs,
                 });
-                return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(out) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1471,7 +1472,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     sendMessages: a.sendMessages,
                     maxMessages: a.maxMessages, maxDurationMs: a.maxDurationMs,
                 });
-                return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(out) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1492,7 +1493,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 } else {
                     return { isError: true, content: [{ type: 'text', text: `Error: unknown grant "${a.grant}". Use client_credentials / authorization_code / refresh.` }] };
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1503,7 +1504,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             try {
                 const { buildAuthorizationUrl } = await import('../core/apiTesting/oauth2');
                 const result = buildAuthorizationUrl(args as any);
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1529,7 +1530,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify(result, null, 2),
+                        text: jsonText(result),
                     }],
                 };
             } catch (err: any) {
@@ -1555,7 +1556,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     { endpoint: toEndpoint(api), handlerSource },
                     { apiKey: a.apiKey ?? '', model: a.model ?? 'openrouter/free', timeoutMs: a.timeoutMs ?? 20_000, provider: a.provider },
                 );
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1576,7 +1577,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     { endpoints, intent: a.intent, maxSteps: a.maxSteps },
                     { apiKey: a.apiKey ?? '', model: a.model ?? 'openrouter/free', timeoutMs: a.timeoutMs ?? 20_000, provider: a.provider },
                 );
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1624,7 +1625,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 return {
                     content: [{
                         type: 'text',
-                        text: JSON.stringify(result, null, 2),
+                        text: jsonText(result),
                     }],
                 };
             } catch (err: any) {
@@ -1643,7 +1644,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 if (!result) {
                     return { isError: true, content: [{ type: 'text', text: `File not found: ${filePath}` }] };
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1653,7 +1654,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             try {
                 const scopedStore = resolveStoreForRepo(args);
                 const desc = describeSchema(scopedStore);
-                return { content: [{ type: 'text', text: JSON.stringify(desc, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(desc) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1665,9 +1666,9 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const scopedStore = resolveStoreForRepo(args);
                 const result = runReadOnlyQuery(scopedStore, sql, limit);
                 if ('error' in result) {
-                    return { isError: true, content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                    return { isError: true, content: [{ type: 'text', text: jsonText(result) }] };
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1683,7 +1684,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     { cursor: a.cursor, limit: a.limit },
                     a.maxResponseTokens,
                 );
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1698,7 +1699,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     rules: a.rules,
                     workspaceRoot: scopedStore.getWorkspaceRoot(),
                 });
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1711,7 +1712,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 if (!result) {
                     return { content: [{ type: 'text', text: '{"note":"no coverage data found — drop an lcov.info or coverage-summary.json under coverage/"}' }] };
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1722,7 +1723,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const { id, limit } = args as any;
                 const snap = resolveSnap(args);
                 const result = findSimilarEntities(snap, id, limit);
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1731,7 +1732,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
         if (name === 'list_saved_views') {
             try {
                 const views = loadSavedViews(snapshotStore.getWorkspaceRoot());
-                return { content: [{ type: 'text', text: JSON.stringify(views, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(views) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1749,7 +1750,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 if (a.status) filter.status = a.status;
                 const scopedStore = resolveStoreForRepo(args);
                 const items = scopedStore.listAiReviewFindings(filter).slice(0, limit);
-                return { content: [{ type: 'text', text: JSON.stringify({ items, total: items.length }, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText({ items, total: items.length }) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1760,7 +1761,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             const scopedStore = resolveStoreForRepo(args);
             const f = scopedStore.getAiReviewFinding(String(findingId));
             if (!f) return { isError: true, content: [{ type: 'text', text: `Finding not found: ${findingId}` }] };
-            return { content: [{ type: 'text', text: JSON.stringify(f, null, 2) }] };
+            return { content: [{ type: 'text', text: jsonText(f) }] };
         }
 
         if (name === 'get_ai_finding_counts') {
@@ -1768,7 +1769,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const status = ((args ?? {}) as any).status;
                 const scopedStore = resolveStoreForRepo(args);
                 const counts = scopedStore.getAiReviewFindingCounts(status ? { status } : undefined);
-                return { content: [{ type: 'text', text: JSON.stringify(counts, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(counts) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1787,13 +1788,13 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 },
             );
             if (!updated) return { isError: true, content: [{ type: 'text', text: `Finding not found: ${findingId}` }] };
-            return { content: [{ type: 'text', text: JSON.stringify(updated, null, 2) }] };
+            return { content: [{ type: 'text', text: jsonText(updated) }] };
         }
 
         if (name === 'get_review_guidelines') {
             const scopedStore = resolveStoreForRepo(args);
             const g = scopedStore.getReviewGuidelines();
-            return { content: [{ type: 'text', text: JSON.stringify(g, null, 2) }] };
+            return { content: [{ type: 'text', text: jsonText(g) }] };
         }
 
         if (name === 'set_review_guidelines' && args) {
@@ -1802,7 +1803,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             const text = String((args as any).text ?? '');
             const scopedStore = resolveStoreForRepo(args);
             const saved = scopedStore.setReviewGuidelines(text);
-            return { content: [{ type: 'text', text: JSON.stringify(saved, null, 2) }] };
+            return { content: [{ type: 'text', text: jsonText(saved) }] };
         }
 
         if (name === 'search_ai_findings' && args) {
@@ -1812,7 +1813,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const cap = Math.min(Math.max(1, Number(limit) || 20), 200);
                 const scopedStore = resolveStoreForRepo(args);
                 const result = searchFindings(scopedStore, String(query ?? ''), cap);
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1834,7 +1835,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 })();
                 const siblingComments = scopedStore.getComments()
                     .filter((c: any) => finding.bindings.some((b: any) => b.graphId && c.layer && b.graphId.startsWith(c.layer)));
-                return { content: [{ type: 'text', text: JSON.stringify({ finding, pack, siblingComments }, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText({ finding, pack, siblingComments }) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1859,7 +1860,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     bullets,
                     counts: { total: items.length, error: items.filter((i) => i.severity === 'error').length, warning: items.filter((i) => i.severity === 'warning').length, info: items.filter((i) => i.severity === 'info').length },
                 };
-                return { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(summary) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1878,7 +1879,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     groups[key].count += 1;
                     if (groups[key].samples.length < 3) groups[key].samples.push(f.title);
                 }
-                return { content: [{ type: 'text', text: JSON.stringify({ groups, totalGroups: Object.keys(groups).length }, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText({ groups, totalGroups: Object.keys(groups).length }) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1893,7 +1894,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             if (a.scope === 'all') removed = scopedStore.clearAiReviewFindings();
             else if (a.scope === 'cluster' && a.clusterId) removed = scopedStore.clearAiReviewFindings({ graphId: `feature:${a.clusterId}` }) + scopedStore.clearAiReviewFindings({ graphId: `api-list:${a.clusterId}` });
             else if (a.scope === 'entry' && a.entryPointId) removed = scopedStore.clearAiReviewFindings({ entryPointId: a.entryPointId });
-            return { content: [{ type: 'text', text: JSON.stringify({ removed }, null, 2) }] };
+            return { content: [{ type: 'text', text: jsonText({ removed }) }] };
         }
 
         if (name === 'get_review_summary') {
@@ -1902,7 +1903,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const counts = scopedStore.getAiReviewFindingCounts();
                 const guidelines = scopedStore.getReviewGuidelines();
                 const topErrors = scopedStore.listAiReviewFindings({ severity: 'error', status: 'open' }).slice(0, 5);
-                return { content: [{ type: 'text', text: JSON.stringify({ counts, guidelines: { hash: guidelines.hash, updatedAt: guidelines.updatedAt }, topErrors }, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText({ counts, guidelines: { hash: guidelines.hash, updatedAt: guidelines.updatedAt }, topErrors }) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1928,7 +1929,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                     severity: m.finding.severity,
                     title: m.finding.title,
                 })).filter((r) => r.score >= threshold);
-                return { content: [{ type: 'text', text: JSON.stringify({ items: ranked, intent: result.intent }, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText({ items: ranked, intent: result.intent }) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1951,7 +1952,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 } as Record<string, string>)[f.category] ?? 'Flag';
                 const proposedGuideline = `${verb} ${f.title.replace(/^[A-Z]/, (c) => c.toLowerCase())}.`;
                 const rationale = `Derived from finding ${f.id} (${f.severity}/${f.category}). Adding this to your review guidelines causes the AI to flag matching patterns on every subsequent review.`;
-                return { content: [{ type: 'text', text: JSON.stringify({ proposedGuideline, rationale, sourceFinding: { id: f.id, title: f.title, category: f.category } }, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText({ proposedGuideline, rationale, sourceFinding: { id: f.id, title: f.title, category: f.category } }) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1987,7 +1988,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                         ? 'No changed entry points to review. Run review_diff_with_baseline after editing files.'
                         : `Drive the per-entry review via the standalone WS message { type: "requestFullReview", scope: "changed" } to actually invoke the LLM. This tool surfaces the scope; it does not start the run.`,
                 };
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -1997,7 +1998,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             try {
                 const tools = await listToolDescriptors(server);
                 const spec = exportOpenApiSpec(tools);
-                return { content: [{ type: 'text', text: JSON.stringify(spec, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(spec) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -2006,7 +2007,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
         if (name === 'export_function_calling_spec') {
             try {
                 const tools = await listToolDescriptors(server);
-                return { content: [{ type: 'text', text: JSON.stringify(exportFunctionCallingSpec(tools), null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(exportFunctionCallingSpec(tools)) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -2016,7 +2017,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             try {
                 const { otherWorkspaceRoot } = args as any;
                 const result = await compareWorkspaces(snapshotStore.getWorkspaceRoot(), otherWorkspaceRoot);
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -2026,7 +2027,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
             try {
                 const { input, maxBullets } = args as any;
                 const summary = summarisePayload(input, maxBullets);
-                return { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(summary) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -2042,7 +2043,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 if (!pack) {
                     return { isError: true, content: [{ type: 'text', text: `Feature cluster not found: ${clusterId}` }] };
                 }
-                return { content: [{ type: 'text', text: JSON.stringify(pack, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(pack) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -2081,7 +2082,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const diffOut = diff.length > DIFF_CAP
                     ? diff.slice(0, DIFF_CAP) + `\n… [diff truncated at ${DIFF_CAP} chars — use fileDiffs for the per-file windows] …`
                     : (diff || undefined);
-                return { content: [{ type: 'text', text: JSON.stringify({ source: src, diff: diffOut, ...ctx }, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText({ source: src, diff: diffOut, ...ctx }) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }
@@ -2096,12 +2097,12 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const res = filterReviewFindings(findings, changedFiles);
                 return {
                     content: [{
-                        type: 'text', text: JSON.stringify({
+                        type: 'text', text: jsonText({
                             keptCount: res.kept.length,
                             droppedCount: res.dropped.length,
                             kept: res.kept,
                             dropped: res.dropped.map((d) => ({ reason: d.reason, title: d.finding.title, filePath: d.finding.anchor?.filePath })),
-                        }, null, 2),
+                        }),
                     }],
                 };
             } catch (err: any) {
@@ -2126,7 +2127,7 @@ export function registerMcpTools(server: Server, snapshotStore: SnapshotStore) {
                 const pathMod = require('path');
                 const reviewBundle = require(pathMod.join(__dirname, 'run-review.js')) as typeof import('../standalone/runReviewOnSnapshot');
                 const result = await reviewBundle.runReviewOnSnapshot({ store: scopedStore, workspaceRoot: root, scope });
-                return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
+                return { content: [{ type: 'text', text: jsonText(result) }] };
             } catch (err: any) {
                 return { isError: true, content: [{ type: 'text', text: `Error: ${err.message}` }] };
             }

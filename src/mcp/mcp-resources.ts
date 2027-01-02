@@ -1,4 +1,5 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { jsonText } from './jsonText';
 import { waitUntilIndexed, indexingStatus } from './indexGate';
 import { ListResourcesRequestSchema, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { SnapshotStore } from '../core/storage/snapshotStore';
@@ -66,7 +67,7 @@ export function registerMcpResources(server: Server, snapshotStore: SnapshotStor
         // F55: during the first index, answer with its status, not the partial index.
         const gate = await waitUntilIndexed(snapshotStore);
         if (!gate.ready) {
-            return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(indexingStatus(gate.status), null, 2) }] };
+            return { contents: [{ uri, mimeType: 'application/json', text: jsonText(indexingStatus(gate.status)) }] };
         }
         const snapshot = snapshotStore.getWorking();
 
@@ -90,7 +91,7 @@ export function registerMcpResources(server: Server, snapshotStore: SnapshotStor
                     {
                         uri,
                         mimeType: 'application/json',
-                        text: JSON.stringify(services, null, 2),
+                        text: jsonText(services),
                     },
                 ],
             };
@@ -120,7 +121,7 @@ export function registerMcpResources(server: Server, snapshotStore: SnapshotStor
                     {
                         uri,
                         mimeType: 'application/json',
-                        text: JSON.stringify(apis, null, 2),
+                        text: jsonText(apis),
                     },
                 ],
             };
@@ -129,14 +130,14 @@ export function registerMcpResources(server: Server, snapshotStore: SnapshotStor
         if (uri === 'codeatlas://workspace/entrypoints') {
             const eps = listEntryPoints(snapshot);
             return {
-                contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(eps, null, 2) }],
+                contents: [{ uri, mimeType: 'application/json', text: jsonText(eps) }],
             };
         }
 
         if (uri === 'codeatlas://workspace/diff-summary') {
             const summary = getDiffSummary(snapshot, snapshotStore.getBaseline());
             return {
-                contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(summary, null, 2) }],
+                contents: [{ uri, mimeType: 'application/json', text: jsonText(summary) }],
             };
         }
 
@@ -152,7 +153,7 @@ export function registerMcpResources(server: Server, snapshotStore: SnapshotStor
                     {
                         uri,
                         mimeType: 'application/json',
-                        text: JSON.stringify(features, null, 2),
+                        text: jsonText(features),
                     },
                 ],
             };
@@ -161,17 +162,17 @@ export function registerMcpResources(server: Server, snapshotStore: SnapshotStor
         // ─── AI review resources (#508 — MCP resources for findings + guidelines + summary) ───────────────────────────────────
         if (uri === 'codeatlas://workspace/ai-findings') {
             const findings = snapshotStore.listAiReviewFindings();
-            return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(findings, null, 2) }] };
+            return { contents: [{ uri, mimeType: 'application/json', text: jsonText(findings) }] };
         }
         if (uri === 'codeatlas://workspace/review-guidelines') {
             const g = snapshotStore.getReviewGuidelines();
-            return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(g, null, 2) }] };
+            return { contents: [{ uri, mimeType: 'application/json', text: jsonText(g) }] };
         }
         if (uri === 'codeatlas://workspace/review-summary') {
             const counts = snapshotStore.getAiReviewFindingCounts();
             const guidelines = snapshotStore.getReviewGuidelines();
             const topErrors = snapshotStore.listAiReviewFindings({ severity: 'error', status: 'open' }).slice(0, 5);
-            return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify({ counts, guidelines: { hash: guidelines.hash, updatedAt: guidelines.updatedAt }, topErrors }, null, 2) }] };
+            return { contents: [{ uri, mimeType: 'application/json', text: jsonText({ counts, guidelines: { hash: guidelines.hash, updatedAt: guidelines.updatedAt }, topErrors }) }] };
         }
 
         throw new Error(`Resource not found: ${uri}`);
