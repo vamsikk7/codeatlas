@@ -13,8 +13,10 @@
 
 import * as fs from 'fs';
 import * as os from 'os';
+import * as path from 'path';
 import { detectClients } from './clientDetectors';
 import { setupMarkerPath } from './platformPaths';
+import { cliCommand } from './cliName';
 import { daemonIdFor, status as daemonStatus } from './daemonManager';
 
 export async function runDoctor(): Promise<number> {
@@ -38,12 +40,23 @@ export async function runDoctor(): Promise<number> {
         const presence = c.configFileExists ? 'config file ✓'
             : c.configDirExists ? 'config dir ✓ (file not created yet)'
             : 'not installed';
-        out.push(`  ${c.displayName.padEnd(24)} ${presence}`);
         if (c.format === 'vscode-mcp-json') {
-            // Per workspace: setup writes `<repo>/.vscode/mcp.json`.
-            out.push(`    Path:  <repo>/.vscode/mcp.json (one per workspace)`);
+            // Per workspace: setup writes `<repo>/.vscode/mcp.json`. F68: look in this folder and in the last
+            // workspace setup configured (it used to say "file not created yet" next to a file setup had written).
+            const found = vscodeFiles(readSetupMarker()?.lastWorkspace);
+            if (found.length === 0) {
+                out.push(`  ${c.displayName.padEnd(24)} ${presence}`);
+                out.push(`    Path:  <repo>/.vscode/mcp.json (one per workspace; none in this folder or the last set-up workspace)`);
+            } else {
+                out.push(`  ${c.displayName.padEnd(24)} config file ✓`);
+                for (const f of found) {
+                    out.push(`    Path:  ${f}`);
+                    out.push(`    CodeAtlas entry: ${checkEntryPresent(f, false, true)}`);
+                }
+            }
             continue;
         }
+        out.push(`  ${c.displayName.padEnd(24)} ${presence}`);
         out.push(`    Path:  ${c.configPath}${c.format === 'claude-cli' ? ' (written by `claude mcp add`)' : ''}`);
 
         // Best-effort: read the file and check if our entry exists
@@ -80,7 +93,7 @@ export async function runDoctor(): Promise<number> {
             }
         }
     } else {
-        out.push('Setup marker:   (none — `codeatlas-mcp setup` has not been run on this host)');
+        out.push(`Setup marker:   (none — \`${cliCommand()} setup\` has not been run on this host)`);
     }
     out.push('');
 
@@ -88,19 +101,20 @@ export async function runDoctor(): Promise<number> {
     return 0;
 }
 
-function checkEntryPresent(configPath: string, isCodexToml: boolean): string {
+function checkEntryPresent(configPath: string, isCodexToml: boolean, isVsCode = false): string {
+    const missing = `NOT present (run \`${cliCommand()} setup\`)`;
     try {
         const raw = fs.readFileSync(configPath, 'utf-8');
         // Crude — doctor doesn't need precise parsing. Look for the
-        // `"codeatlas"` key inside an mcpServers-shaped block.
+        // `"codeatlas"` key inside an mcpServers-shaped block (VS Code: `servers`).
         if (isCodexToml) {
             return /^\s*\[\s*mcp_servers\s*\.\s*"?codeatlas"?\s*\]/m.test(raw)
                 ? 'present ✓'
-                : 'NOT present (run `codeatlas-mcp setup`)';
+                : missing;
         }
-        return /"mcpServers"[\s\S]*?"codeatlas"\s*:/.test(raw)
+        return (isVsCode ? /"servers"[\s\S]*?"codeatlas"\s*:/ : /"mcpServers"[\s\S]*?"codeatlas"\s*:/).test(raw)
             ? 'present ✓'
-            : 'NOT present (run `codeatlas-mcp setup`)';
+            : missing;
     } catch (err: any) {
         return `(unreadable: ${err?.message ?? err})`;
     }
@@ -113,4 +127,15 @@ function readSetupMarker(): any | null {
     } catch {
         return null;
     }
+}
+
+/** F68: `.vscode/mcp.json` in the current folder and in the last workspace setup configured, if they exist. */
+function vscodeFiles(lastWorkspace?: string): string[] {
+    const dirs = [process.cwd(), lastWorkspace].filter((d): d is string => !!d).map((d) => path.resolve(d));
+    const out: string[] = [];
+    for (const d of new Set(dirs)) {
+        const f = path.join(d, '.vscode', 'mcp.json');
+        if (fs.existsSync(f)) out.push(f);
+    }
+    return out;
 }

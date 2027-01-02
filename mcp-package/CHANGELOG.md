@@ -9,6 +9,9 @@
   instead of one `services` participant; `userService.createUser()` is no longer drawn as the controller calling
   its own `createUser`; calls into npm packages stay on the package. `get_impact_of_change` answers are unchanged.
   Indexes are rebuilt once on upgrade.
+- **`setup` and `doctor` print commands you can run.** Run through npx, they print `npx -y @codeatlas/mcp doctor`
+  (not `codeatlas-mcp doctor`, which needs an install). `doctor` shows the repository's `.vscode/mcp.json` and the
+  background service's port after `setup`. With no client found, the list of supported clients includes Gemini CLI.
 - **One arrow per request.** Express sequences no longer draw a second arrow from the client straight to the
   controller after the route file has called it.
 

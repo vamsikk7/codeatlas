@@ -14,6 +14,11 @@ All notable changes to the CodeAtlas extension are documented here.
   `userService.createUser()` as the controller calling itself; a call into an npm package stays on the package;
   return arrows come from the function that returns; imported modules are anchored to the right file. Indexes are
   rebuilt once on upgrade.
+- **Setup and doctor name commands you can run (F67, F68).** Through npx, setup's closing lines said
+  `codeatlas-mcp doctor`, a command that exists only after an install; they now say `npx -y @codeatlas/mcp doctor`
+  (and point at the background service's URL). Doctor found the repository's `.vscode/mcp.json` ("not created yet")
+  and the service port ("unknown") only after an npm install; both show after `setup` too. The "no MCP clients
+  found" message lists Gemini CLI.
 - **One arrow per request in sequence diagrams (F62).** An Express route drew the request twice: route file →
   controller, and again straight from the client to the controller. The second arrow is gone.
 

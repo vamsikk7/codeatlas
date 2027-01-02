@@ -24,6 +24,8 @@
  *   2 → no clients detected (host has none of the supported tools installed).
  */
 
+import { assertSafeWrite } from './testGuard';
+import { cliCommand } from './cliName';
 import * as fs from 'fs';
 import * as path from 'path';
 import { detectClients, filterActionableClients, type DetectedClient, type ClientId } from './clientDetectors';
@@ -70,8 +72,8 @@ export async function runSetup(argv: string[]): Promise<number> {
         // path is never useful.
         console.error(`❌ ${validation.reason}`);
         console.error(``);
-        console.error(`Usage:  codeatlas-mcp setup [workspace]`);
-        console.error(`Example: codeatlas-mcp setup ~/work/my-repo`);
+        console.error(`Usage:  ${cliCommand()} setup [workspace]`);
+        console.error(`Example: ${cliCommand()} setup ~/work/my-repo`);
         return 1;
     }
     if (validation.verdict === 'no-signals' && !args.force) {
@@ -82,11 +84,11 @@ export async function runSetup(argv: string[]): Promise<number> {
         console.error(``);
         console.error(`What to do:`);
         console.error(`  1. Re-run with the path to your repo (recommended):`);
-        console.error(`       codeatlas-mcp setup /path/to/your/repo`);
+        console.error(`       ${cliCommand()} setup /path/to/your/repo`);
         console.error(`  2. Or cd into your repo first and re-run with no args:`);
-        console.error(`       cd /path/to/your/repo && codeatlas-mcp setup`);
+        console.error(`       cd /path/to/your/repo && ${cliCommand()} setup`);
         console.error(`  3. Or skip this check (the indexed workspace will be empty):`);
-        console.error(`       codeatlas-mcp setup --force`);
+        console.error(`       ${cliCommand()} setup --force`);
         console.error(``);
         return 1;
     }
@@ -110,7 +112,8 @@ export async function runSetup(argv: string[]): Promise<number> {
             return 2;
         }
         console.error(`❌ No MCP clients detected on this host.`);
-        console.error(`   We look for: Claude Desktop, Cursor, Claude Code CLI, Codex CLI, VS Code Copilot Chat, Continue.`);
+        // F67: the list comes from the detector table, so a newly supported client is never left out.
+        console.error(`   We look for: ${detectClients().map((c) => c.displayName).join(', ')}.`);
         console.error(`   If you've installed one but its config dir is somewhere else, re-run with --only=<client> and we'll create it.`);
         return 2;
     }
@@ -178,11 +181,11 @@ export async function runSetup(argv: string[]): Promise<number> {
         }
     }
 
-    printReport(results, failures, entry);
+    printReport(results, failures, entry, provisionResult?.port);
     if (provisionResult) printDaemonReport(provisionResult);
 
     if (results.length > 0) {
-        writeMarker(args.workspace, results);
+        writeMarker(args.workspace, results, provisionResult ? { port: provisionResult.port, daemonId: provisionResult.daemonId } : undefined);
     }
 
     if (failures.length > 0 && results.length === 0) return 1;
@@ -250,6 +253,7 @@ function printReport(
     results: WriteResult[],
     failures: Array<{ client: DetectedClient; error: Error }>,
     entry: CodeAtlasServerEntry,
+    daemonPort?: number,
 ): void {
     const created = results.filter(r => r.status === 'created');
     const updated = results.filter(r => r.status === 'updated');
@@ -302,11 +306,12 @@ function printReport(
         console.log(`  (no restarts needed — everything was already configured)`);
     }
     console.log('');
-    console.log(`Open the browser surface anytime:`);
-    console.log(`  codeatlas-mcp ${path.resolve(entry.workspace)}`);
-    console.log(`  → http://localhost:7842`);
-    console.log('');
-    console.log(`Diagnostics:  codeatlas-mcp doctor`);
+    // F68: commands as the user can run them (npx or the installed bin); the background service, when set up,
+    // already serves the diagrams.
+    const cli = cliCommand();
+    if (daemonPort) console.log(`Diagrams:     http://localhost:${daemonPort} (served by the background service)`);
+    console.log(`${daemonPort ? 'Without it:  ' : 'Diagrams:    '} ${cli} ${path.resolve(entry.workspace)} --browser`);
+    console.log(`Diagnostics:  ${cli} doctor`);
     console.log('');
 }
 
@@ -330,14 +335,17 @@ function buildCustomClient(configPath: string): DetectedClient {
     };
 }
 
-function writeMarker(workspace: string, results: WriteResult[]): void {
+function writeMarker(workspace: string, results: WriteResult[], daemon?: { port: number; daemonId: string }): void {
     const markerPath = setupMarkerPath();
     try {
+        assertSafeWrite(markerPath);
         fs.mkdirSync(path.dirname(markerPath), { recursive: true });
         const data = {
             schemaVersion: 1,
             lastSetupAt: new Date().toISOString(),
             lastWorkspace: path.resolve(workspace),
+            // F68: doctor reads these (it printed "Port: (unknown)" after setup; only postinstall wrote them).
+            ...(daemon ? { port: daemon.port, daemonId: daemon.daemonId } : {}),
             configuredClients: results.map(r => ({
                 id: r.client.id,
                 configPath: r.client.configPath,
