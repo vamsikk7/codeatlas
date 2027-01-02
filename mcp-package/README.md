@@ -106,7 +106,7 @@ npx -y @codeatlas/mcp review-pr . --base <base-sha> --head <head-sha> \
 npx -y @codeatlas/mcp --help
 ```
 
-## List every route
+## List every route (5.4.7 and later)
 
 ```bash
 npx -y @codeatlas/mcp routes            # HTTP routes of the current folder: method, path, handler, file
