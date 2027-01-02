@@ -9,6 +9,8 @@
   instead of one `services` participant; `userService.createUser()` is no longer drawn as the controller calling
   its own `createUser`; calls into npm packages stay on the package. `get_impact_of_change` answers are unchanged.
   Indexes are rebuilt once on upgrade.
+- **One arrow per request.** Express sequences no longer draw a second arrow from the client straight to the
+  controller after the route file has called it.
 
 ### Changed
 

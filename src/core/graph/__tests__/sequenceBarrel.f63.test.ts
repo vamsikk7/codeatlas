@@ -235,3 +235,20 @@ describe('sequence diagrams through barrels (F63)', () => {
         expect(diffed.labels).toContain('auth.service.js');
     });
 });
+
+describe('route delegation is drawn once (F62)', () => {
+    it('the controller is reached from the route file, not a second time from the client', () => {
+        const s = seq(CJS, 'src/routes/v1/auth.route.js', 'login');
+        const intoController = s.messages.filter((m) => m.to === 'auth.controller.js' && /^login\(\)/.test(m.label));
+        expect(intoController).toEqual([expect.objectContaining({ from: 'auth.route.js' })]);
+        expect(s.messages.filter((m) => m.from === 'API Client' && m.to === 'auth.controller.js')).toEqual([]);
+        // the client still starts the request
+        expect(s.messages[0].from).toBe('API Client');
+    });
+
+    it('the same holds for an inline route handler chain', () => {
+        const s = seq(CJS, 'src/routes/v1/user.route.js', 'createUser');
+        expect(s.messages.filter((m) => m.from === 'API Client' && m.to === 'user.controller.js')).toEqual([]);
+        expect(s.messages).toContainEqual(expect.objectContaining({ from: 'user.route.js', to: 'user.controller.js', label: 'createUser()' }));
+    });
+});

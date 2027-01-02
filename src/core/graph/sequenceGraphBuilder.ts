@@ -1287,8 +1287,15 @@ export function buildSequenceMessages(model: FileModel): SequenceData {
     // Helper: generate messages from a function's calls
     // Forward calls are emitted immediately; returns are deferred to after deeper traces
     const emittedKeys = new Set<string>();
+    // F62: an entry that a synthesized route delegator (`route:x`, in the routes file) calls is reached through
+    // that delegator; a second arrow straight from the client to it drew the request twice.
+    const delegatedEntries = new Set<string>();
+    for (const e of model.chosenEntries) {
+        if (!e.name.startsWith('route:')) continue;
+        for (const c of e.calls) if (c.to && !c.isReturn) delegatedEntries.add(c.to);
+    }
     function emitCallMessages(fn: FunctionEntity, isEntry: boolean) {
-        if (isEntry) {
+        if (isEntry && !delegatedEntries.has(fn.name)) {
             const anonMatch = fn.name.match(/^anonymous@(\w+):(.+)$/);
             const entryLabel = anonMatch
                 ? `${anonMatch[1]} ${anonMatch[2]}`

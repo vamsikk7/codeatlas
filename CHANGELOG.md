@@ -14,6 +14,8 @@ All notable changes to the CodeAtlas extension are documented here.
   `userService.createUser()` as the controller calling itself; a call into an npm package stays on the package;
   return arrows come from the function that returns; imported modules are anchored to the right file. Indexes are
   rebuilt once on upgrade.
+- **One arrow per request in sequence diagrams (F62).** An Express route drew the request twice: route file →
+  controller, and again straight from the client to the controller. The second arrow is gone.
 
 ### Changed
 

@@ -51,7 +51,8 @@
  *      file no longer captures it (no more self-calls), and its return message
  *      comes from the same participant; a call into an npm package stays on the
  *      package; an import participant is anchored from the file that imports it
- *      (F63).
+ *      (F63). A handler a route delegator already reaches gets no second arrow
+ *      straight from the client (F62).
  *
  * One bump per release: while the current number is unreleased, add the new
  * change to its line instead of bumping again.
