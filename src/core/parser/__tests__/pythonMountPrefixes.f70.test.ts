@@ -111,6 +111,12 @@ describe('FastAPI mount prefixes across files (F70)', () => {
         expect(routesOf(applyPythonMountPrefixes(once, files))).toContain('GET /items');
     });
 
+    it('ignores a commented-out include_router', () => {
+        const files = new Map(Object.entries(TEMPLATE));
+        files.set('backend/app/main.py', TEMPLATE['backend/app/main.py'].replace('app.include_router(api_router', '# app.include_router(api_router'));
+        expect(routesOf(applyPythonMountPrefixes(index(TEMPLATE), files))).toContain('GET /items');
+    });
+
     it('handles a literal prefix and a relative import', () => {
         const files = {
             'svc/main.py': `

@@ -185,6 +185,9 @@ export function applyPythonMountPrefixes(apiIndex: Record<string, ApiRecord>, py
         const callRe = /\b(\w+)\s*\.\s*include_router\s*\(/g;
         let m: RegExpExecArray | null;
         while ((m = callRe.exec(code)) !== null) {
+            // Skip a commented-out mount (`# app.include_router(...)`).
+            const lineStart = code.lastIndexOf('\n', m.index) + 1;
+            if (code.slice(lineStart, m.index).includes('#')) continue;
             const args = callArgs(code, m.index + m[0].length - 1);
             if (args === null) continue;
             const list = splitArgs(args);
