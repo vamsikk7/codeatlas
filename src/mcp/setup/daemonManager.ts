@@ -22,6 +22,7 @@
  * (stderr). Daemon picks them up via stdout-redirect in the OS spec.
  */
 
+import { assertSafeExec, assertSafeWrite } from './testGuard';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -66,6 +67,7 @@ export interface DaemonInstallResult {
 }
 
 export function installAndStart(spec: DaemonSpec): DaemonInstallResult {
+    assertSafeExec('the service manager (launchctl / systemctl / schtasks)');
     ensureLogsDir(spec.id);
     const platform = currentPlatform();
     if (platform === 'darwin') return installAndStartMac(spec);
@@ -75,6 +77,7 @@ export function installAndStart(spec: DaemonSpec): DaemonInstallResult {
 }
 
 export function uninstall(id: string): { ok: boolean; notes: string[] } {
+    assertSafeExec('the service manager (launchctl / systemctl / schtasks)');
     const platform = currentPlatform();
     if (platform === 'darwin') return uninstallMac(id);
     if (platform === 'linux') return uninstallLinux(id);
@@ -351,6 +354,7 @@ function ensureLogsDir(_id: string): void {
 }
 
 function ensureDir(dir: string): void {
+    assertSafeWrite(dir);
     fs.mkdirSync(dir, { recursive: true });
 }
 

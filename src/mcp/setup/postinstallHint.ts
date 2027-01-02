@@ -27,6 +27,7 @@
  * failure inside auto-config doesn't break the npm install.
  */
 
+import { assertSafeWrite } from './testGuard';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -163,6 +164,7 @@ function printSuccessBanner(workspacePath: string, r: ProvisionResult, isUpdate:
     // failing to write the recovery file shouldn't fail the install.
     try {
         const lastInstallPath = path.join(os.homedir(), '.config', 'codeatlas', 'last-install.txt');
+        assertSafeWrite(lastInstallPath);
         fs.mkdirSync(path.dirname(lastInstallPath), { recursive: true });
         fs.writeFileSync(lastInstallPath, lines.join(''), 'utf-8');
     } catch { /* informational only */ }
@@ -232,6 +234,7 @@ function readMarkerPort(): number | undefined {
 
 function writeMarker(workspace: string, port: number, daemonId: string): void {
     try {
+        assertSafeWrite(markerPath());
         fs.mkdirSync(path.dirname(markerPath()), { recursive: true });
         const data = {
             schemaVersion: 2,

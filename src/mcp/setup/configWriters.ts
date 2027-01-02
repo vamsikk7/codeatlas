@@ -23,6 +23,7 @@
  * report whether it created / updated / no-op'd each file.
  */
 
+import { assertSafeExec, assertSafeWrite } from './testGuard';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
@@ -80,6 +81,7 @@ export interface WriterDeps {
 }
 
 const defaultRunCli: CliRunner = (cmd, args, cwd) => {
+    assertSafeExec(cmd);
     // Windows installs `claude` as an .exe or a .cmd shim; spawnSync needs the
     // real file name without a shell.
     const candidates = process.platform === 'win32' ? [`${cmd}.exe`, `${cmd}.cmd`, cmd] : [cmd];
@@ -397,10 +399,12 @@ function writeJsoncServers(client: DetectedClient, effective: PersistedEntry, pa
 // ── helpers ──────────────────────────────────────────────────────────────
 
 function ensureDir(dir: string): void {
+    assertSafeWrite(dir);
     fs.mkdirSync(dir, { recursive: true });
 }
 
 function atomicWrite(targetPath: string, content: string): void {
+    assertSafeWrite(targetPath);
     const tmp = `${targetPath}.codeatlas.tmp`;
     fs.writeFileSync(tmp, content, { encoding: 'utf-8' });
     // Best-effort fsync (Node has no public fsync for fs.writeFileSync;
@@ -415,6 +419,7 @@ function atomicWrite(targetPath: string, content: string): void {
 function backupFile(targetPath: string, currentContent: string): string {
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     const backup = `${targetPath}.codeatlas-backup-${ts}`;
+    assertSafeWrite(backup);
     try {
         fs.writeFileSync(backup, currentContent, { encoding: 'utf-8' });
     } catch {
